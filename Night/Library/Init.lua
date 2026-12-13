@@ -2386,19 +2386,25 @@ do
                 end
             end
 
+            -- the card itself: it wraps the header and the accordion body, so the
+            -- settings stay inside the same border as the module instead of
+            -- looking like separate tabs stacked underneath it
             local RowHolder = Instance.new("Frame", tab.Objects.ScrollFrame)
             RowHolder.Name = ModuleData.Flag .. "Holder"
-            RowHolder.BackgroundTransparency = 1
-            RowHolder.BorderSizePixel = 0
+            RowHolder.BackgroundColor3 = Color3.fromRGB(163, 162, 165)
+            RowHolder.BackgroundTransparency = 0.95
+            RowHolder.BorderSizePixel = 1
             RowHolder.Size = UDim2.new(1, 0, 0, 65)
             RowHolder.AutomaticSize = Enum.AutomaticSize.Y
             RowHolder.ClipsDescendants = false
+            Instance.new("UICorner", RowHolder).CornerRadius = UDim.new(0, 15)
             Instance.new("UIListLayout", RowHolder)
             ModuleData.Objects.RowHolder = RowHolder
 
             ModuleData.Objects.Module = Instance.new("ImageButton", RowHolder)
             ModuleData.Objects.Module.AutoButtonColor = false
-            ModuleData.Objects.Module.BackgroundTransparency = 0.95
+            ModuleData.Objects.Module.BackgroundTransparency = 1
+            ModuleData.Objects.Module.BorderSizePixel = 0
             ModuleData.Objects.Module.Size = UDim2.new(1, 0, 0, 65)
             ModuleData.Objects.Module.ZIndex = 1
             ModuleData.Objects.Module.ImageTransparency = 1

@@ -105,9 +105,14 @@ closing.
 
 Each module lives in its own holder frame inside the scroll list:
 
-    RowHolder (AutomaticSize.Y, UIListLayout)
+    RowHolder (card: rounded, faint border, AutomaticSize.Y, UIListLayout)
     ├── Module        65 px collapsed, 150 px open    header + toggle + settings button
     └── ModuleSettings                                accordion body, AutomaticSize.Y
+
+The holder is the visible card — background, 1 px border and 15 px corner all live
+there — and the module button itself is fully transparent. So when the panel opens
+the border grows around it and the header plus every setting read as one card
+instead of a stack of separate boxes.
 
 The panel is a **sibling** of the module button, not a child. Two consequences:
 
