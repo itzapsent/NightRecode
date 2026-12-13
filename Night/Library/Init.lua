@@ -1744,11 +1744,10 @@ do
 end
 
 do
-    Assets.Dashboard.RailRatio = 0.30
-    Assets.Dashboard.MinRailWidth = 160
-    Assets.Dashboard.MaxRailWidth = 240
-    Assets.Dashboard.Gap = 10
-    Assets.Dashboard.TopInset = 56
+    Assets.Dashboard.RailRatio = 0.28
+    Assets.Dashboard.MinRailWidth = 120
+    Assets.Dashboard.MaxRailWidth = 220
+    Assets.Dashboard.Gap = 8
     Assets.Dashboard.BottomInset = 18
     Assets.Dashboard.SeparatorTransparency = 0.86
 
@@ -1764,21 +1763,6 @@ do
         return math.clamp(math.floor(Inner * Assets.Dashboard.RailRatio), Assets.Dashboard.MinRailWidth, Assets.Dashboard.MaxRailWidth)
     end
 
-    -- the window controls (close/menu) sit on top of the left column, so both
-    -- columns start below them instead of running under the buttons
-    Assets.Dashboard.GetTopInset = function(Page)
-        local Inset = Assets.Dashboard.TopInset
-        local Nav = Night.Background and Night.Background.Objects and Night.Background.Objects.NavigationButtons
-        if Page and Nav and Nav.Parent and Nav.Visible then
-            local NavBottom = Nav.AbsolutePosition.Y + Nav.AbsoluteSize.Y
-            local PageTop = Page.AbsolutePosition.Y
-            if NavBottom > PageTop then
-                Inset = math.max(Inset, math.floor(NavBottom - PageTop) + 12)
-            end
-        end
-        return Inset
-    end
-
     Assets.Dashboard.EnsureLayout = function(Dashboard)
         if not Dashboard or not Dashboard.Objects then return end
         local Page = Dashboard.Objects.ActualPage
@@ -1792,7 +1776,7 @@ do
                 Rail.Name = "TabRail"
                 Rail.AnchorPoint = Vector2.new(0, 1)
                 Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-                Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
+                Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 0.87, 0)
                 Rail.ZIndex = 3
                 local RailPad = Rail:FindFirstChildWhichIsA("UIPadding")
                 if RailPad then
@@ -1806,7 +1790,7 @@ do
             Content.AnchorPoint = Vector2.new(1, 1)
             Content.BackgroundTransparency = 1
             Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
-            Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
+            Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 0.87, 0)
             Content.ClipsDescendants = false
             Content.ZIndex = 1
 
@@ -1825,7 +1809,7 @@ do
             Separator.BackgroundTransparency = Assets.Dashboard.SeparatorTransparency
             Separator.BorderSizePixel = 0
             Separator.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-            Separator.Size = UDim2.new(0, 1, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
+            Separator.Size = UDim2.new(0, 1, 0.87, 0)
             Separator.ZIndex = 2
             Dashboard.Objects.TabSeparator = Separator
         end
@@ -1839,25 +1823,23 @@ do
                 local Rail = Dashboard.Objects.TabRail
                 local Separator = Dashboard.Objects.TabSeparator
                 local RailWidth = Assets.Dashboard.GetRailWidth(Page)
-                local TopInset = Assets.Dashboard.GetTopInset(Page)
-                local ColumnHeight = -(TopInset + Assets.Dashboard.BottomInset)
                 local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
                 if Rail then
                     Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-                    Rail.Size = UDim2.new(0, RailWidth, 1, ColumnHeight)
+                    Rail.Size = UDim2.new(0, RailWidth, 0.87, 0)
                     local SearchBox = Rail:FindFirstChildWhichIsA("TextBox", true)
                     if SearchBox then
-                        SearchBox.PlaceholderText = RailWidth < 170 and "Search..." or "Module Search..."
+                        SearchBox.PlaceholderText = RailWidth < 150 and "Search..." or "Module Search..."
                     end
                 end
 
                 Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
-                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 1, ColumnHeight)
+                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0.87, 0)
 
                 if Separator then
                     Separator.Position = UDim2.new(0, RailWidth + math.floor(Assets.Dashboard.Gap / 2), 1, -Assets.Dashboard.BottomInset)
-                    Separator.Size = UDim2.new(0, 1, 1, ColumnHeight)
+                    Separator.Size = UDim2.new(0, 1, 0.87, 0)
                 end
 
                 Dashboard.Objects.RailWidth = RailWidth
@@ -2194,7 +2176,7 @@ do
             RailWidth = RailWidth or Assets.Dashboard.GetRailWidth(tab.Dashboard.Objects.ActualPage)
             ContentWidth = ContentWidth or math.max(tab.Dashboard.Objects.ActualPage.AbsoluteSize.X - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
-            local Compact = RailWidth < 170
+            local Compact = RailWidth < 150
             tab.Objects.DashBoardButton.Size = UDim2.new(1, 0, 0, Compact and 46 or 52)
             tab.Objects.DashBoardButton.TextSize = Compact and 14 or 15
             tab.Objects.DashBoardButton.TextYAlignment = (tab.TabInfo and not Compact) and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
@@ -2583,34 +2565,108 @@ do
             BackButtonIcon.ZIndex = 2
             BackButtonIcon.ScaleType = Enum.ScaleType.Fit
 
-            local ModuleSettingsList = Instance.new("UIListLayout", nil)
+            local ModuleSettings = Instance.new("Frame", ModuleData.Objects.Module)
+            ModuleSettings.Name = "ModuleSettings"
+            ModuleSettings.BackgroundTransparency = 1
+            ModuleSettings.Position = UDim2.fromOffset(0, 136)
+            ModuleSettings.Size = UDim2.new(1, 0, 0, 0)
+            ModuleSettings.AutomaticSize = Enum.AutomaticSize.Y
+            ModuleSettings.ClipsDescendants = false
+            ModuleSettings.Visible = false
+
+            local ModuleSettingsList = Instance.new("UIListLayout", ModuleSettings)
             ModuleSettingsList.SortOrder = Enum.SortOrder.LayoutOrder
-            ModuleSettingsList.Padding = UDim.new(0, 15)
-            ModuleSettingsList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+            ModuleSettingsList.Padding = UDim.new(0, 10)
 
-            local ModuleSettings = Instance.new("Folder", ModuleData.Objects.Module)
+            local ModuleSettingsPad = Instance.new("UIPadding", ModuleSettings)
+            ModuleSettingsPad.PaddingTop = UDim.new(0, 6)
+            ModuleSettingsPad.PaddingBottom = UDim.new(0, 12)
 
-            local KeyBindButton = Instance.new("TextButton", tab.Objects.ActualTab)
-            KeyBindButton.AnchorPoint = Vector2.new(0.5, 1)
+            local KeyBindButton = Instance.new("TextButton", ModuleSettings)
+            KeyBindButton.AnchorPoint = Vector2.new(0, 0)
             KeyBindButton.AutoButtonColor = false
             KeyBindButton.BackgroundColor3 = Color3.fromRGB(Night.Config.UI.KeybindColor.value1, Night.Config.UI.KeybindColor.value2, Night.Config.UI.KeybindColor.value3)
             KeyBindButton.BackgroundTransparency = Night.Config.UI.KeybindTransparency
-            KeyBindButton.Position = UDim2.new(0.5,0,1,-20)
-            KeyBindButton.Size = UDim2.new(1, -40, 0, 45)
+            KeyBindButton.Size = UDim2.new(1, 0, 0, 45)
+            KeyBindButton.LayoutOrder = 1000
             KeyBindButton.ZIndex = 2
             KeyBindButton.FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.SemiBold)
             KeyBindButton.Text = "CLICK TO BIND"
             KeyBindButton.TextColor3 = Color3.fromRGB(255,255,255)
             KeyBindButton.TextSize = 17
-            KeyBindButton.Visible = false
+            KeyBindButton.Visible = true
             Instance.new("UICorner", KeyBindButton).CornerRadius = UDim.new(1, 0)
             ModuleData.Objects.KeybindButton = KeyBindButton
 
             local DropOpen = false
             local db = false
+
+            local function SettingsHeight()
+                local Height = ModuleSettings.AbsoluteSize.Y
+                if not Height or Height <= 0 then
+                    Height = ModuleSettingsList.AbsoluteContentSize.Y + 18
+                end
+                return Height
+            end
+
+            local function RowHeight(Open)
+                local Height = Open and 150 or 65
+                if ModuleData.Data.SettingsOpen then
+                    Height = Height + SettingsHeight()
+                end
+                return Height
+            end
+
+            local function ApplyRowHeight(Open)
+                local Target = UDim2.new(1, 0, 0, RowHeight(Open))
+                if Night.Config.UI.Anim then
+                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = Target}):Play()
+                else
+                    ModuleData.Objects.Module.Size = Target
+                end
+            end
+
+            ModuleData.Functions.SetSettingsOpen = function(open)
+                if open == nil then
+                    open = not ModuleData.Data.SettingsOpen
+                end
+                if open == ModuleData.Data.SettingsOpen then return end
+
+                ModuleData.Data.SettingsOpen = open
+                tab.Data.SettingsOpen = open
+
+                if open then
+                    DropOpen = true
+                    for i,v in ModuleData.Settings do
+                        if not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
+                            v.Objects.MainInstance.Visible = true
+                        end
+                    end
+                    ModuleSettings.Visible = true
+                    task.spawn(function()
+                        if ModuleSettings.AbsoluteSize.Y <= 0 and ModuleSettingsList.AbsoluteContentSize.Y <= 0 then
+                            task.wait()
+                        end
+                        ApplyRowHeight(true)
+                    end)
+                    TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 90}):Play()
+                else
+                    ApplyRowHeight(true)
+                    TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 0}):Play()
+                    task.delay(0.4, function()
+                        if not ModuleData.Data.SettingsOpen then
+                            ModuleSettings.Visible = false
+                        end
+                    end)
+                end
+            end
+
             local moduleclickcon = ModuleData.Objects.Module.MouseButton1Click:Connect(function()
                 if db then return end
                 db = true
+                if ModuleData.Data.SettingsOpen then
+                    ModuleData.Functions.SetSettingsOpen(false)
+                end
                 DropOpen = not DropOpen
                 if DropOpen then
                     DescriptionText.TextTransparency = 0.6
@@ -2624,9 +2680,7 @@ do
                     Requirements.AnchorPoint = Vector2.new(0.5, 1)
                     Requirements.Position = UDim2.new(0.5, 0, 1, 2)
                     TweenService:Create(Requirements, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2)}):Play()
-                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 150)}):Play()
                 else
-                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 65)}):Play()
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
                         TweenService:Create(Requirements, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 2)}):Play()
@@ -2639,6 +2693,7 @@ do
                         SettingsButton.Visible = false
                     end
                 end
+                ApplyRowHeight(DropOpen)
                 db = false
             end)
             table.insert(Night.Connections, moduleclickcon)
@@ -2858,124 +2913,10 @@ do
             table.insert(ModuleData.Connections, togglebuttoncon)
 
             local settingsbuttoncon = SettingsButton.MouseButton1Click:Connect(function()
-                tab.Data.SettingsOpen = true
-                ModuleData.Data.SettingsOpen = true
-                tab.Objects.ActualTab.ClipsDescendants = true      
-                tab.ClipNeeded = true          
-                TweenService:Create(tab.Objects.ScrollFrame, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(-1.8, 0, 0.04, 50)}):Play()
-                TweenService:Create(TabHeader, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.fromScale(-1.8, 0.04)}):Play()
-                TweenService:Create(CloseButton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(-1.8, 0, 0, 5)}):Play()
-                TweenService:Create(KeyBindButton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(-1.8,0,1,-20)}):Play()
-                task.wait(0.2)
-                if not tab.Data.SettingsOpen then
-                    return
-                end
-                
-                for i,v in tab.Modules do
-                    v.Objects.Module.Visible = false
-                end
-                CloseButton.Visible = false
-                Backbutton.Visible = true
-                ModuleSettings.Parent = tab.Objects.ScrollFrame
-                tab.Objects.ScrollFrame.Size = UDim2.new(1, -10, 1, -160)
-                ModuleData.Objects.Module.Size = UDim2.fromScale(1, 1)
-                ModuleData.Objects.Module.ZIndex = -1000
-                ModuleData.Objects.Module.BackgroundTransparency = 1
-                ModuleSettingsList.Parent = ModuleSettings
-                tab.Objects.ScrollFrame.Position = UDim2.new(1.8, 0, 0.04, 50)
-                TabHeader.Position = UDim2.fromScale(1.8, 0.04)
-                KeyBindButton.Position = UDim2.new(1.8,0,1,-20)
-                TabHeader.Text = ModuleData.Name .. " Settings"
-
-                SearchBar.Visible = false
-                KeyBindButton.Visible = true
-                for i,v in ModuleData.Objects.Module:GetChildren() do
-                    if v:IsA("Frame") or v:IsA("ImageLabel") then
-                        v.Visible = false
-                    end
-                end
-                for i,v in tab.Modules do
-                    if v ~= ModuleData then
-                        v.Objects.Module.Visible = false
-                    end
-                end
-                for i,v in ModuleData.Settings do
-                    if not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
-                        v.Objects.MainInstance.Visible = true
-                    end
-                end
-
-                TweenService:Create(tab.Objects.ScrollFrame, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(0.5, 0, 0.04, 50)}):Play()
-                TweenService:Create(TabHeader, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.fromScale(0.5, 0.04)}):Play()
-                TweenService:Create(Backbutton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.fromOffset(5, 5)}):Play()
-                TweenService:Create(KeyBindButton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(0.5,0,1,-20)}):Play()
-                tab.ClipNeeded = false
-                task.wait(0.8)
-                if not tab.ClipNeeded then
-                    tab.Objects.ActualTab.ClipsDescendants = false
-                end
+                ModuleData.Functions.SetSettingsOpen()
             end)
             table.insert(Night.Connections, settingsbuttoncon)
             table.insert(ModuleData.Connections, settingsbuttoncon)
-
-            local currentbackbuttonfunc = function()
-                tab.Data.SettingsOpen = false
-                ModuleData.Data.SettingsOpen = false
-                if ModuleData.Data.SettingKeybind then
-                    ModuleData.Data.SettingKeybind = false
-                    KeyBindButton.Text = "CLICK TO BIND"
-                end
-                tab.Objects.ActualTab.ClipsDescendants = true
-                tab.ClipNeeded = true
-                ModuleSettings.Parent = ModuleData.Objects.Module
-                tab.Objects.ScrollFrame.Size = UDim2.new(1, -10, 1, -70)
-                ModuleData.Objects.Module.Size = UDim2.new(1, 0, 0, 150)
-                TweenService:Create(tab.Objects.ScrollFrame, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(1.8, 0, 0.04, 50)}):Play()
-                TweenService:Create(TabHeader, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.fromScale(1.8, 0.04)}):Play()
-                TweenService:Create(Backbutton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(1.8, 0, 0, 5)}):Play()
-                TweenService:Create(KeyBindButton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(1.8,0,1,-20)}):Play()
-                task.wait(0.2)
-                for i,v in tab.Modules do
-                    v.Objects.Module.Visible = true
-                end
-                Backbutton.Visible = false
-                CloseButton.Visible = true
-                ModuleData.Objects.Module.ZIndex = 2
-                tab.Objects.ScrollFrame.Position = UDim2.new(-1.8, 0, 0.04, 50)
-                TabHeader.Position = UDim2.fromScale(-1.8, 0.04)
-                ModuleSettingsList.Parent = nil
-                ModuleData.Objects.Module.BackgroundTransparency = 0.95
-                KeyBindButton.Position = UDim2.new(-1.8,0,1,-20)
-                KeyBindButton.Visible = false
-
-                TabHeader.Text = tab.Name
-                SearchBar.Visible = true
-                for i,v in ModuleData.Objects.Module:GetChildren() do
-                    if v:IsA("Frame") or v:IsA("ImageLabel") then
-                        v.Visible = true
-                    end
-                end
-                for i,v in ModuleData.Settings do
-                    v.Objects.MainInstance.Visible = false
-                end
-                for i,v in tab.Modules do
-                    v.Objects.Module.Visible = true
-                end
-
-
-                TweenService:Create(tab.Objects.ScrollFrame, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(0.5, 0, 0.04, 50)}):Play()
-                TweenService:Create(TabHeader, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.fromScale(0.5, 0.04)}):Play()
-                TweenService:Create(CloseButton, TweenInfo.new(0.8, Enum.EasingStyle.Exponential), {Position = UDim2.new(1, -5, 0, 5)}):Play()
-                tab.ClipNeeded = false
-                task.wait(0.8)
-                if not tab.ClipNeeded then
-                    tab.Objects.ActualTab.ClipsDescendants = false
-                end
-            end
-
-            local settingsbackbuttoncon = Backbutton.MouseButton1Click:Connect(function() currentbackbuttonfunc() end)
-            table.insert(Night.Connections, settingsbackbuttoncon)
-            table.insert(ModuleData.Connections, settingsbackbuttoncon)
 
             ModuleData.Functions.ConstructSetting = function(data: {Size: number, Description: string, Name: string, ToolTip: string, OnToolTipEdit: any, Layout: boolean})
                 local ConstructionData = {

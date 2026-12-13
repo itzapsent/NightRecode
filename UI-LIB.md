@@ -32,7 +32,7 @@ on the RIGHT, split by a 1 px separator line.
 
     Page ("Dashboard")
     ├── Header "Dashboard"
-    ├── TabRail        (left, 30% of width, 160-240 px)  page search + tab buttons
+    ├── TabRail        (left, 28% of width, 120-220 px)  page search + tab buttons
     ├── TabSeparator   (1 px, between the columns)
     └── TabContent     (right, fills the rest)           one docked panel per tab
 
@@ -40,9 +40,8 @@ on the RIGHT, split by a 1 px separator line.
   never rebuilt, so toggles, settings panels and typed text survive tab switches.
 - The selected rail entry gets a filled background (17,17,17 at 0.45) and a 3 px
   light bar (195,195,195); unselected entries sit at 0.7 transparency.
-- Both columns start below the window controls (close/menu) — the top inset is
-  measured from the real buttons at runtime — and stop `BottomInset` px above
-  the page bottom, so nothing touches the window frame.
+- Both columns stop `BottomInset` px above the page bottom, so the panels never
+  touch the window frame.
 - Tab buttons and the rail scroll (AutomaticCanvasSize = Y) when they don't fit.
 - The first tab created is selected automatically on load.
 
@@ -56,20 +55,19 @@ resize, fullscreen, UIScale, mobile — via
 
     rail width  = clamp((pageWidth - 20) * RailRatio, MinRailWidth, MaxRailWidth)
     panel width = pageWidth - 20 - rail - Gap
-    height      = pageHeight - 30 - TopInset - BottomInset
+    height      = 0.87 * (pageHeight - 30), bottom anchored BottomInset up
 
-Tabs narrower than 170 px switch to a compact style (46 px row, 18 px icon,
+Tabs narrower than 150 px switch to a compact style (46 px row, 18 px icon,
 tighter padding, subtitle and chevron hidden, 14 px label); panel headers drop
 from 22 to 18 px under 340 px of panel width. Module rows are scale-width, so
 they stretch with the panel without any extra code.
 
 Knobs, read on each pass:
 
-    Night.Assets.Dashboard.RailRatio             0.30
-    Night.Assets.Dashboard.MinRailWidth          160
-    Night.Assets.Dashboard.MaxRailWidth          240
-    Night.Assets.Dashboard.Gap                   10
-    Night.Assets.Dashboard.TopInset              56   -- minimum, grows to clear the buttons
+    Night.Assets.Dashboard.RailRatio             0.28
+    Night.Assets.Dashboard.MinRailWidth          120
+    Night.Assets.Dashboard.MaxRailWidth          220
+    Night.Assets.Dashboard.Gap                   8
     Night.Assets.Dashboard.BottomInset           18   -- gap under rail + panel
     Night.Assets.Dashboard.SeparatorTransparency 0.86
 
@@ -77,8 +75,27 @@ Knobs, read on each pass:
     Night.Assets.Dashboard.RefreshSelection()     -- re-apply rail highlight
     Night.Assets.Dashboard.EnsureLayout(page)     -- idempotent, builds the split
     Night.Assets.Dashboard.GetRailWidth(page)     -- current pixel width for the page
-    Night.Assets.Dashboard.GetTopInset(page)      -- current top gutter for the page
     page.Functions.ApplyLayout()                  -- force a re-measure
+
+## Module settings
+
+A module row opens on click (65 -> 150 px) revealing its toggle, a
+"<name> Settings" button and its description. Pressing that button does **not**
+switch tabs or slide a second view over the tab any more: the row grows into an
+accordion and the settings render inline underneath it, still in the same scroll
+list. Pressing it again (or clicking the row header) collapses everything back
+to 65 px.
+
+```lua
+module.Functions.SetSettingsOpen(true)   -- open the inline settings
+module.Functions.SetSettingsOpen(false)  -- close
+module.Functions.SetSettingsOpen()       -- toggle
+module.Data.SettingsOpen                 -- current state
+```
+
+The setting rows (`module.Functions.Settings.*`) are created once and moved
+into the accordion panel, so their state, typed values and sliders survive
+opening and closing.
 
 ## Tab
 
