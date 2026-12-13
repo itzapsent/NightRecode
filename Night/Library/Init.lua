@@ -2645,7 +2645,7 @@ do
 
             local function ApplyHeaderSize(Open)
                 local Target = UDim2.new(1, 0, 0, Open and 150 or 65)
-                if Night.Config.UI.Anim then
+                if Night.Config.UI.Anim ~= false then
                     TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = Target}):Play()
                 else
                     ModuleData.Objects.Module.Size = Target
@@ -2691,7 +2691,7 @@ do
                     if Main and Main.Visible then
                         Index = Index + 1
                         local Stroke = Main:FindFirstChildOfClass("UIStroke")
-                        if Night.Config.UI.Anim then
+                        if Night.Config.UI.Anim ~= false then
                             Main.BackgroundTransparency = 1
                             if Stroke then Stroke.Transparency = 1 end
                             task.delay(Index * 0.03, function()
@@ -2721,8 +2721,17 @@ do
                 SettingsClip.Size = UDim2.new(1, 0, 0, 0)
                 FadeSettings()
 
+                -- body slides down a touch while the clip opens, so the motion is
+                -- readable even on a module with a single short setting
+                if Night.Config.UI.Anim ~= false then
+                    ModuleSettings.Position = UDim2.fromOffset(0, -10)
+                    TweenService:Create(ModuleSettings, TweenInfo.new(0.32, Enum.EasingStyle.Exponential), {Position = UDim2.fromOffset(0, 0)}):Play()
+                else
+                    ModuleSettings.Position = UDim2.fromOffset(0, 0)
+                end
+
                 local Target = UDim2.new(1, 0, 0, MeasureSettings())
-                if Night.Config.UI.Anim then
+                if Night.Config.UI.Anim ~= false then
                     local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.32, Enum.EasingStyle.Exponential), {Size = Target})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and ModuleData.Data.SettingsOpen then
@@ -2737,9 +2746,10 @@ do
             end
 
             local function CloseSettings()
+                ModuleSettings.Position = UDim2.fromOffset(0, 0)
                 SettingsClip.AutomaticSize = Enum.AutomaticSize.None
                 SettingsClip.Size = UDim2.new(1, 0, 0, math.max(SettingsClip.AbsoluteSize.Y, 0))
-                if Night.Config.UI.Anim then
+                if Night.Config.UI.Anim ~= false then
                     local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 0)})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and not ModuleData.Data.SettingsOpen then

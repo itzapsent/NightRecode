@@ -109,7 +109,21 @@ if not UserInputService.KeyboardEnabled and UserInputService.TouchEnabled then
 end
 
 local GameData = Assets.Functions.GetGameInfo()
+
+-- snapshot the shipped defaults before the saved file replaces the table, so a
+-- config written by an older build (missing Anim and friends) is backfilled
+-- instead of silently running with nil flags
+local UIDefaults = table.clone(Night.Config.UI)
+
 local UIConfig = Assets.Config.Load("UI", "UI")
+
+if type(UIConfig) == "table" and Night.Config.UI then
+    for Key, Value in UIDefaults do
+        if Night.Config.UI[Key] == nil then
+            Night.Config.UI[Key] = Value
+        end
+    end
+end
 local GameConfig = Assets.Config.Load(tostring(Night.GameSave), "Game")
 
 if typeof(GameData) == "table" then
