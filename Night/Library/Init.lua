@@ -462,7 +462,7 @@ do
     Assets.MainBackground.Init = function()
         local InitInfo = {
             Functions = {Resize = nil, Drag = nil}, 
-            Data = {Resizing = false, Dragging = false, LastInputPosition = nil, IsToggleAnimating = false}, 
+            Data = {Resizing = false, Dragging = false, LastInputPosition = nil, ResizeStart = nil, ResizeStartSize = nil, IsToggleAnimating = false}, 
             Objects = {},
             NavigationButtons = {},
             WindowControls = {IsOpened = false, Instances = {}},
@@ -938,21 +938,26 @@ do
         InitInfo.Functions.Resize = function(input : InputObject)
             if InitInfo.Data.Resizing and not Night.Config.UI.FullScreen then
                 if not UserCamera then return end
-                local delta = input.Position - InitInfo.Data.LastInputPosition
-        
-                local sensitivity = 0.008
-        
-                local scaleX = delta.X * sensitivity
-                local scaleY = delta.Y * sensitivity
-        
-                local maxScaleX = 0.95
-                local maxScaleY = 0.95
-                local minScale = 0.15
-        
-                local newScaleX = math.clamp(InitInfo.Objects.MainFrame.Size.X.Scale + scaleX, minScale, maxScaleX)
-                local newScaleY = math.clamp(InitInfo.Objects.MainFrame.Size.Y.Scale + scaleY, minScale, maxScaleY)
-        
-                TweenService:Create(InitInfo.Objects.MainFrame, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), {Size = UDim2.fromScale(newScaleX, newScaleY)}):Play()
+                local Start = InitInfo.Data.ResizeStart
+                local StartSize = InitInfo.Data.ResizeStartSize
+                if not Start or not StartSize then return end
+
+                -- absolute offset from where the drag started, so the corner stays
+                -- glued to the cursor instead of chasing its own tweened size
+                local Viewport = UserCamera.ViewportSize
+                local DeltaX = input.Position.X - Start.X
+                local DeltaY = input.Position.Y - Start.Y
+
+                -- centre anchored and drawn through a UIScale, so double the delta
+                -- and divide by the scale to keep the grabbed corner under the cursor
+                local UiScale = InitInfo.Objects.MainFrameScale and InitInfo.Objects.MainFrameScale.Scale or 1
+                if not UiScale or UiScale <= 0 then UiScale = 1 end
+                local Factor = 2 / UiScale
+
+                local newScaleX = math.clamp(StartSize.X + (DeltaX / math.max(Viewport.X, 1)) * Factor, 0.12, 1)
+                local newScaleY = math.clamp(StartSize.Y + (DeltaY / math.max(Viewport.Y, 1)) * Factor, 0.12, 1)
+
+                InitInfo.Objects.MainFrame.Size = UDim2.fromScale(newScaleX, newScaleY)
                 InitInfo.Data.LastInputPosition = input.Position
                 Night.Config.UI.Size = {X = newScaleX, Y = newScaleY}
             end
@@ -1114,6 +1119,8 @@ do
                 InputBegan = function(input)
                     if (input.UserInputType == Enum.UserInputType.MouseButton1) or (input.UserInputType == Enum.UserInputType.Touch) then
                         InitInfo.Data.LastInputPosition, InitInfo.Data.Resizing = input.Position, true
+                        InitInfo.Data.ResizeStart = input.Position
+                        InitInfo.Data.ResizeStartSize = {X = InitInfo.Objects.MainFrame.Size.X.Scale, Y = InitInfo.Objects.MainFrame.Size.Y.Scale}
                         Night.CurrntInputChangeCallback = function(input)
                             if (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
                                 InitInfo.Functions.Resize(input)
@@ -2267,14 +2274,11 @@ do
         tab.Functions.Search = function(result : string)
             MainSearchBarTextBox.Text = result
             for i,v in tab.Modules do
+                local Object = v.Objects.RowHolder or v.Objects.Module
                 if result == "" then
-                    v.Objects.Module.Visible = true
+                    Object.Visible = true
                 else
-                    if v.Name:lower():find(result:lower()) then
-                        v.Objects.Module.Visible = true
-                    else
-                        v.Objects.Module.Visible = false
-                    end
+                    Object.Visible = v.Name:lower():find(result:lower()) ~= nil
                 end
             end
         end
@@ -2382,7 +2386,17 @@ do
                 end
             end
 
-            ModuleData.Objects.Module = Instance.new("ImageButton", tab.Objects.ScrollFrame)
+            local RowHolder = Instance.new("Frame", tab.Objects.ScrollFrame)
+            RowHolder.Name = ModuleData.Flag .. "Holder"
+            RowHolder.BackgroundTransparency = 1
+            RowHolder.BorderSizePixel = 0
+            RowHolder.Size = UDim2.new(1, 0, 0, 65)
+            RowHolder.AutomaticSize = Enum.AutomaticSize.Y
+            RowHolder.ClipsDescendants = false
+            Instance.new("UIListLayout", RowHolder)
+            ModuleData.Objects.RowHolder = RowHolder
+
+            ModuleData.Objects.Module = Instance.new("ImageButton", RowHolder)
             ModuleData.Objects.Module.AutoButtonColor = false
             ModuleData.Objects.Module.BackgroundTransparency = 0.95
             ModuleData.Objects.Module.Size = UDim2.new(1, 0, 0, 65)
@@ -2461,7 +2475,7 @@ do
             Requirements.BackgroundTransparency = 1
             Requirements.BorderSizePixel = 0
             Requirements.Position = UDim2.new(0.5, 0, 0, 2)
-            Requirements.Size = UDim2.new(1, 0, 0, 165)
+            Requirements.Size = UDim2.new(1, 0, 0, 132)
             Requirements.Visible = false
 
             local RequirementsList = Instance.new("UIListLayout", Requirements)
@@ -2471,17 +2485,6 @@ do
 
             Requirements.ZIndex = 5
 
-            -- only the header strip toggles the row; anything inside the settings
-            -- panel is below it, so editing a setting can never collapse it
-            local RowToggle = Instance.new("TextButton", ModuleData.Objects.Module)
-            RowToggle.Name = "RowToggle"
-            RowToggle.AutoButtonColor = false
-            RowToggle.BackgroundTransparency = 1
-            RowToggle.Text = ""
-            RowToggle.Position = UDim2.fromOffset(0, 0)
-            RowToggle.Size = UDim2.new(1, 0, 0, 140)
-            RowToggle.ZIndex = 1
-            ModuleData.Objects.RowToggle = RowToggle
 
 
             local ToggleButton = Instance.new("ImageButton", Requirements)
@@ -2570,10 +2573,10 @@ do
             BackButtonIcon.ZIndex = 2
             BackButtonIcon.ScaleType = Enum.ScaleType.Fit
 
-            local ModuleSettings = Instance.new("Frame", ModuleData.Objects.Module)
+            local ModuleSettings = Instance.new("Frame", RowHolder)
             ModuleSettings.Name = "ModuleSettings"
             ModuleSettings.BackgroundTransparency = 1
-            ModuleSettings.Position = UDim2.fromOffset(0, 136)
+            ModuleSettings.LayoutOrder = 1
             ModuleSettings.Size = UDim2.new(1, 0, 0, 0)
             ModuleSettings.AutomaticSize = Enum.AutomaticSize.Y
             ModuleSettings.ClipsDescendants = false
@@ -2587,6 +2590,8 @@ do
             local ModuleSettingsPad = Instance.new("UIPadding", ModuleSettings)
             ModuleSettingsPad.PaddingTop = UDim.new(0, 6)
             ModuleSettingsPad.PaddingBottom = UDim.new(0, 12)
+            ModuleSettingsPad.PaddingLeft = UDim.new(0, 20)
+            ModuleSettingsPad.PaddingRight = UDim.new(0, 20)
 
             local KeyBindButton = Instance.new("TextButton", ModuleSettings)
             KeyBindButton.AnchorPoint = Vector2.new(0, 0)
@@ -2607,52 +2612,15 @@ do
             local DropOpen = false
             local db = false
 
-            local function SettingsHeight()
-                local Total = ModuleSettingsPad.PaddingTop.Offset + ModuleSettingsPad.PaddingBottom.Offset
-                local Count = 0
-                for i,v in ModuleData.Settings do
-                    local Main = v.Objects and v.Objects.MainInstance
-                    if Main and Main.Visible then
-                        local H = Main.Size.Y.Offset
-                        if not H or H <= 0 then
-                            H = 100
-                        end
-                        Total = Total + H
-                        Count = Count + 1
-                    end
-                end
-                if Count > 1 then
-                    Total = Total + (Count - 1) * ModuleSettingsList.Padding.Offset
-                end
-                if KeyBindButton.Visible then
-                    Total = Total + ModuleSettingsList.Padding.Offset + KeyBindButton.Size.Y.Offset
-                end
-                local Measured = ModuleSettings.AbsoluteSize.Y
-                if Measured and Measured > Total then
-                    Total = Measured
-                end
-                if Total <= 0 then
-                    Total = 80
-                end
-                return Total
-            end
-
-            local function RowHeight(Open)
-                local Height = Open and 150 or 65
-                if ModuleData.Data.SettingsOpen then
-                    Height = Height + SettingsHeight()
-                end
-                return Height
-            end
-
-            local function ApplyRowHeight(Open)
-                local Target = UDim2.new(1, 0, 0, RowHeight(Open))
+            local function ApplyHeaderSize(Open)
+                local Target = UDim2.new(1, 0, 0, Open and 150 or 65)
                 if Night.Config.UI.Anim then
                     TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = Target}):Play()
                 else
                     ModuleData.Objects.Module.Size = Target
                 end
             end
+
             ModuleData.Functions.SetSettingsOpen = function(open)
                 if open == nil then
                     open = not ModuleData.Data.SettingsOpen
@@ -2664,33 +2632,23 @@ do
 
                 if open then
                     DropOpen = true
-                    ModuleData.Objects.Module.ClipsDescendants = false
                     for i,v in ModuleData.Settings do
-                        if not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
-                            v.Objects.MainInstance.Visible = true
+                        local Main = v.Objects and v.Objects.MainInstance
+                        if Main and not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
+                            Main.Visible = true
                         end
                     end
                     ModuleSettings.Visible = true
-                    ApplyRowHeight(true)
-                    task.spawn(function()
-                        task.wait()
-                        if ModuleData.Data.SettingsOpen then
-                            ApplyRowHeight(true)
-                        end
-                    end)
+                    ApplyHeaderSize(true)
                     TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 90}):Play()
                 else
-                    ApplyRowHeight(true)
+                    ModuleSettings.Visible = false
+                    ApplyHeaderSize(DropOpen)
                     TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 0}):Play()
-                    task.delay(0.4, function()
-                        if not ModuleData.Data.SettingsOpen then
-                            ModuleSettings.Visible = false
-                            ModuleData.Objects.Module.ClipsDescendants = true
-                        end
-                    end)
                 end
             end
-            local moduleclickcon = RowToggle.MouseButton1Click:Connect(function()
+
+            local moduleclickcon = ModuleData.Objects.Module.MouseButton1Click:Connect(function()
                 if db then return end
                 db = true
                 if ModuleData.Data.SettingsOpen then
@@ -2722,7 +2680,7 @@ do
                         SettingsButton.Visible = false
                     end
                 end
-                ApplyRowHeight(DropOpen)
+                ApplyHeaderSize(DropOpen)
                 db = false
             end)
             table.insert(Night.Connections, moduleclickcon)
@@ -4321,7 +4279,11 @@ do
                 table.clear(ModuleData.Connections)
                 tab.Modules[ModuleData.Flag] = nil
 
-                ModuleData.Objects.Module:Destroy()
+                if ModuleData.Objects.RowHolder then
+                    ModuleData.Objects.RowHolder:Destroy()
+                else
+                    ModuleData.Objects.Module:Destroy()
+                end
                 table.clear(ModuleData)
             end
 

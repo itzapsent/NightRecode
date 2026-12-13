@@ -44,6 +44,9 @@ on the RIGHT, split by a 1 px separator line.
   touch the window frame.
 - Tab buttons and the rail scroll (AutomaticCanvasSize = Y) when they don't fit.
 - The first tab created is selected automatically on load.
+- The window is freely resizable from the bottom-right grip: the drag is applied
+  1:1 to the corner (no smoothing tween, no snapping, no minimum size), clamped
+  only between 0.12 and 1 scale, and saved to `Night.Config.UI.Size` on release.
 
 ### Responsiveness
 
@@ -98,12 +101,29 @@ The setting rows (`module.Functions.Settings.*`) are built once inside the
 accordion panel, so their state, typed values and sliders survive opening and
 closing.
 
-Only the header strip (`module.Objects.RowToggle`, 140 px tall) toggles the row.
-The accordion body sits below it and has no click handler, so editing a slider,
-typing in a textbox or opening a dropdown can never collapse the panel. The row
-stops clipping while open (`ClipsDescendants`), and its height is the sum of the
-setting sizes plus the bind row, corrected by the measured layout one frame
-later.
+### Row anatomy
+
+Each module lives in its own holder frame inside the scroll list:
+
+    RowHolder (AutomaticSize.Y, UIListLayout)
+    ├── Module        65 px collapsed, 150 px open    header + toggle + settings button
+    └── ModuleSettings                                accordion body, AutomaticSize.Y
+
+The panel is a **sibling** of the module button, not a child. Two consequences:
+
+- clicking a slider, typing in a textbox or opening a dropdown can never reach
+  the row's click handler, so nothing inside the panel can collapse it;
+- the holder measures itself (`UIListLayout` + `AutomaticSize.Y`), so the panel
+  pushes the next module down by exactly its height at any content size — no
+  overlap, no guessed pixel heights.
+
+Collapsing the row (or searching it away) hides the whole holder, so no empty
+gap is left behind.
+
+The panel is also laid out by the same list: setting rows stack, a dropdown that
+extends its own row re-measures the panel, and the bind button sits last. Open
+and close is instant on the panel and tweened on the header, so the row never
+draws outside its own bounds.
 
 ## Tab
 
