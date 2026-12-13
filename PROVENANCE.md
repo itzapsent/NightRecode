@@ -13,7 +13,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     UI-LIB.md          API reference for the UI library
     example.lua        minimal script using the lib
     Night/Loader.luau            7,568 B   bootstrap, plain
-    Night/Library/Init.lua     248,589 B   UI library, plain, locally modified
+    Night/Library/Init.lua     252,398 B   UI library, plain, locally modified
     Night/Games/Universal.lua   82,340 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
@@ -23,10 +23,13 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
 Only the dashboard layout was touched — game modules, config, notifications and
 every widget are upstream code.
 
-    * dashboard tabs moved from a full-window list into a right-hand rail
-      (ScrollingFrame "TabRail", 196 px, see Assets.Dashboard.RailWidth)
-    * tab content docked into the left panel ("TabContent"), one panel per tab,
-      shown/hidden instead of rebuilt, so module state survives tab switches
+    * dashboard tabs moved from a full-window list into a left-hand rail
+      (ScrollingFrame "TabRail"), tab content docked into the right panel
+      ("TabContent"), one panel per tab, shown/hidden instead of rebuilt,
+      so module state survives tab switches
+    * responsive split: rail width tracks the window (28%, 120-220 px) and both
+      columns re-measure on every AbsoluteSize change; tabs and panel headers
+      switch to a compact style below 150 px / 340 px
     * selected rail entry is highlighted (fill 17,17,17 at 0.45 + 3 px bar 195,195,195)
     * tab selection is exclusive; first tab created is selected on load
     * Assets.Dashboard.EnsureLayout / Select / RefreshSelection added

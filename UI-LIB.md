@@ -1,6 +1,6 @@
 # Night UI library — quick reference
 
-Library: `Night/Library/Init.lua` (248,589 B, plain Lua, layout modified — see Layout).
+Library: `Night/Library/Init.lua` (252,398 B, plain Lua, layout modified — see Layout).
 Bootstrap: `Night/Loader.luau`.
 
 ## What the library expects
@@ -27,12 +27,13 @@ Then it exposes:
 
 ## Layout
 
-The dashboard is one screen, split left/right inside the Dashboard page:
+The dashboard is one screen: a tab column on the LEFT, the selected tab's options
+on the RIGHT.
 
     Page ("Dashboard")
     ├── Header "Dashboard"
-    ├── TabContent   (left, 1,-206)   one docked panel per tab, TabRailWidth + 10 gap
-    └── TabRail      (right, 196 px)  ScrollingFrame with the page search + tab buttons
+    ├── TabRail      (left, 28% of width, 120-220 px)  page search + tab buttons
+    └── TabContent   (right, fills the rest)           one docked panel per tab
 
 - Only the selected tab's panel is visible. Panels are created once and toggled,
   never rebuilt, so toggles, settings panels and typed text survive tab switches.
@@ -41,12 +42,32 @@ The dashboard is one screen, split left/right inside the Dashboard page:
 - Tab buttons and the rail scroll (AutomaticCanvasSize = Y) when they don't fit.
 - The first tab created is selected automatically on load.
 
-Rail width, gap and panel padding live in `Assets.Dashboard.EnsureLayout`;
-tweak `Assets.Dashboard.RailWidth` (default 196) to resize the column.
+### Responsiveness
 
-    Night.Assets.Dashboard.Select(tab)            -- show a tab (exclusive)
+The split re-measures itself whenever the page changes size — window resize,
+fullscreen, UIScale, mobile — via `ActualPage:GetPropertyChangedSignal("AbsoluteSize")`.
+On every change:
+
+    rail width  = clamp(pageWidth * RailRatio, MinRailWidth, MaxRailWidth)
+    panel width = pageWidth - 20 (page padding) - rail - Gap
+
+Tabs narrower than 150 px switch to a compact style (46 px row, 18 px icon,
+subtitle and chevron hidden, 14 px label); panel headers drop from 22 to 18 px
+under 340 px of panel width. Module rows are scale-width, so they stretch with
+the panel without any extra code.
+
+Knobs, read on each pass:
+
+    Night.Assets.Dashboard.RailRatio     0.28
+    Night.Assets.Dashboard.MinRailWidth  120
+    Night.Assets.Dashboard.MaxRailWidth  220
+    Night.Assets.Dashboard.Gap           8
+
+    Night.Assets.Dashboard.Select(tab)            -- show a tab (exclusive, re-lays out)
     Night.Assets.Dashboard.RefreshSelection()     -- re-apply rail highlight
     Night.Assets.Dashboard.EnsureLayout(page)     -- idempotent, builds the split
+    Night.Assets.Dashboard.GetRailWidth(page)     -- current pixel width for the page
+    page.Functions.ApplyLayout()                  -- force a re-measure
 
 ## Tab
 

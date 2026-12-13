@@ -1707,46 +1707,97 @@ do
 end
 
 do
-    Assets.Dashboard.RailWidth = 196
+    Assets.Dashboard.RailRatio = 0.28
+    Assets.Dashboard.MinRailWidth = 120
+    Assets.Dashboard.MaxRailWidth = 220
+    Assets.Dashboard.Gap = 8
+
+    Assets.Dashboard.GetRailWidth = function(Page)
+        local Width = 0
+        if Page then
+            Width = Page.AbsoluteSize.X
+        end
+        if not Width or Width <= 0 then
+            Width = Night.Background and Night.Background.Objects.MainFrame.AbsoluteSize.X or 760
+        end
+        local Inner = math.max(Width - 20, 0)
+        return math.clamp(math.floor(Inner * Assets.Dashboard.RailRatio), Assets.Dashboard.MinRailWidth, Assets.Dashboard.MaxRailWidth)
+    end
 
     Assets.Dashboard.EnsureLayout = function(Dashboard)
         if not Dashboard or not Dashboard.Objects then return end
         local Page = Dashboard.Objects.ActualPage
         if not Page then return end
-        if Page:FindFirstChild("TabContent") then
-            return Page:FindFirstChild("TabContent")
-        end
+        Dashboard.Functions = Dashboard.Functions or {}
 
-        local Rail = Page:FindFirstChildWhichIsA("ScrollingFrame")
-        if Rail then
-            Rail.Name = "TabRail"
-            Rail.AnchorPoint = Vector2.new(1, 1)
-            Rail.Position = UDim2.new(1, 0, 1, 20)
-            Rail.Size = UDim2.new(0, Assets.Dashboard.RailWidth, 0.87, 0)
-            Rail.ZIndex = 3
-            local RailPad = Rail:FindFirstChildWhichIsA("UIPadding")
-            if RailPad then
-                RailPad.PaddingBottom = UDim.new(0, 56)
+        local Content = Page:FindFirstChild("TabContent")
+        if not Content then
+            local Rail = Page:FindFirstChildWhichIsA("ScrollingFrame")
+            if Rail then
+                Rail.Name = "TabRail"
+                Rail.AnchorPoint = Vector2.new(0, 1)
+                Rail.Position = UDim2.new(0, 0, 1, 20)
+                Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 0.87, 0)
+                Rail.ZIndex = 3
+                local RailPad = Rail:FindFirstChildWhichIsA("UIPadding")
+                if RailPad then
+                    RailPad.PaddingBottom = UDim.new(0, 20)
+                end
+                Dashboard.Objects.TabRail = Rail
             end
-            Dashboard.Objects.TabRail = Rail
+
+            Content = Instance.new("Frame", Page)
+            Content.Name = "TabContent"
+            Content.AnchorPoint = Vector2.new(1, 1)
+            Content.BackgroundTransparency = 1
+            Content.Position = UDim2.new(1, 0, 1, 20)
+            Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 0.87, 0)
+            Content.ClipsDescendants = false
+            Content.ZIndex = 1
+
+            local ContentPad = Instance.new("UIPadding", Content)
+            ContentPad.PaddingBottom = UDim.new(0, 2)
+            ContentPad.PaddingLeft = UDim.new(0, 2)
+            ContentPad.PaddingRight = UDim.new(0, 2)
+            ContentPad.PaddingTop = UDim.new(0, 2)
+
+            Dashboard.Objects.TabContent = Content
         end
 
-        local Content = Instance.new("Frame", Page)
-        Content.Name = "TabContent"
-        Content.AnchorPoint = Vector2.new(0, 1)
-        Content.BackgroundTransparency = 1
-        Content.Position = UDim2.new(0, 0, 1, 20)
-        Content.Size = UDim2.new(1, -(Assets.Dashboard.RailWidth + 10), 0.87, 0)
-        Content.ClipsDescendants = false
-        Content.ZIndex = 1
+        if not Dashboard.Functions.ApplyLayout then
+            local function ApplyLayout()
+                local PageWidth = Page.AbsoluteSize.X
+                if not PageWidth or PageWidth <= 0 then
+                    return
+                end
+                local Rail = Dashboard.Objects.TabRail
+                local RailWidth = Assets.Dashboard.GetRailWidth(Page)
+                local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
-        local ContentPad = Instance.new("UIPadding", Content)
-        ContentPad.PaddingBottom = UDim.new(0, 2)
-        ContentPad.PaddingLeft = UDim.new(0, 2)
-        ContentPad.PaddingRight = UDim.new(0, 2)
-        ContentPad.PaddingTop = UDim.new(0, 2)
+                if Rail then
+                    Rail.Size = UDim2.new(0, RailWidth, 0.87, 0)
+                    local SearchBox = Rail:FindFirstChildWhichIsA("TextBox", true)
+                    if SearchBox then
+                        SearchBox.PlaceholderText = RailWidth < 150 and "Search..." or "Module Search..."
+                    end
+                end
 
-        Dashboard.Objects.TabContent = Content
+                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0.87, 0)
+                Dashboard.Objects.RailWidth = RailWidth
+                Dashboard.Objects.ContentWidth = ContentWidth
+
+                for i,v in Night.Tabs.Tabs do
+                    if v.Dashboard == Dashboard and v.Functions and v.Functions.AdaptLayout then
+                        v.Functions.AdaptLayout(RailWidth, ContentWidth)
+                    end
+                end
+            end
+
+            Dashboard.Functions.ApplyLayout = ApplyLayout
+            table.insert(Night.Connections, Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(ApplyLayout))
+            task.defer(ApplyLayout)
+        end
+
         return Content
     end
 
@@ -1781,6 +1832,9 @@ do
             tab.Functions.ToggleTab(true, not silent, false)
         end
         Night.CurrentOpenTab = {tab}
+        if tab.Dashboard and tab.Dashboard.Functions and tab.Dashboard.Functions.ApplyLayout then
+            tab.Dashboard.Functions.ApplyLayout()
+        end
         Assets.Dashboard.RefreshSelection()
     end
 
@@ -1887,6 +1941,7 @@ do
             tabinfolabel.TextXAlignment = Enum.TextXAlignment.Left
             tabinfolabel.TextTruncate = Enum.TextTruncate.AtEnd
             tabinfolabel.ZIndex = 3
+            tab.Objects.TabInfoLabel = tabinfolabel
         end
 
         if tab.Name == "Premium" then
@@ -1933,9 +1988,6 @@ do
         local TabScale = Instance.new("UIScale", tab.Objects.ActualTab)
         TabScale.Scale = 0
         
-        local TabConstraint = Instance.new("UISizeConstraint", tab.Objects.ActualTab)
-        TabConstraint.MaxSize = Vector2.new(1000, 800)
-
         local TabHeader = Instance.new("TextLabel", tab.Objects.ActualTab)
         TabHeader.AnchorPoint = Vector2.new(0.5, 0)
         TabHeader.BackgroundTransparency = 1
@@ -2061,6 +2113,31 @@ do
         SearchBarClearScale.Scale = 0
 
 
+        tab.Functions.AdaptLayout = function(RailWidth, ContentWidth)
+            RailWidth = RailWidth or Assets.Dashboard.GetRailWidth(tab.Dashboard.Objects.ActualPage)
+            ContentWidth = ContentWidth or math.max(tab.Dashboard.Objects.ActualPage.AbsoluteSize.X - 20 - RailWidth - Assets.Dashboard.Gap, 0)
+
+            local Compact = RailWidth < 150
+            tab.Objects.DashBoardButton.Size = UDim2.new(1, 0, 0, Compact and 46 or 52)
+            tab.Objects.DashBoardButton.TextSize = Compact and 14 or 15
+            tab.Objects.DashBoardButton.TextYAlignment = (tab.TabInfo and not Compact) and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
+            DashBoardButtonPad.PaddingLeft = UDim.new(0, Compact and 38 or 48)
+            DashBoardButtonPad.PaddingRight = UDim.new(0, Compact and 14 or 24)
+
+            UserIcon.Size = UDim2.fromOffset(Compact and 18 or 22, Compact and 18 or 22)
+            UserIcon.Position = UDim2.new(0, Compact and -30 or -36, 0.5, 0)
+            SelectionBar.Position = UDim2.new(0, Compact and -34 or -42, 0.5, 0)
+            ButtonArrow.Visible = not Compact
+
+            if tab.Objects.TabInfoLabel then
+                tab.Objects.TabInfoLabel.Visible = not Compact
+                tab.Objects.TabInfoLabel.TextSize = Compact and 10 or 11
+            end
+
+            TabHeader.TextSize = ContentWidth < 340 and 18 or 22
+        end
+
+        tab.Functions.AdaptLayout()
         local resotredback = {backbuttons = {}, keybinds = {}}
         tab.Data.AnimToken = 0
         tab.Functions.ToggleTab = function(visible, anim, reopen)
