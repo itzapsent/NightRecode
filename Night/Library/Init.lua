@@ -2611,7 +2611,7 @@ do
             ModuleSettings.Size = UDim2.new(1, 0, 0, 0)
             ModuleSettings.AutomaticSize = Enum.AutomaticSize.Y
             ModuleSettings.ClipsDescendants = false
-            ModuleSettings.Visible = false
+            ModuleSettings.Visible = true
             ModuleSettings.ZIndex = 4
 
             local ModuleSettingsList = Instance.new("UIListLayout", ModuleSettings)
@@ -2716,6 +2716,7 @@ do
                         Main.Visible = true
                     end
                 end
+                ModuleSettings.Visible = true
                 SettingsClip.Visible = true
                 SettingsClip.AutomaticSize = Enum.AutomaticSize.None
                 SettingsClip.Size = UDim2.new(1, 0, 0, 0)
