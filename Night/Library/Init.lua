@@ -935,6 +935,43 @@ do
             end
         end))
     
+        InitInfo.Data.MinSize = Vector2.new(640, 440)
+
+        -- smallest scale that still leaves the window at least MinSize pixels,
+        -- so the rail and the panels never get squeezed into unreadable slivers
+        InitInfo.Functions.GetMinScale = function()
+            local Camera = workspace.CurrentCamera
+            local Scale = (InitInfo.Objects.MainFrameScale and InitInfo.Objects.MainFrameScale.Scale) or 1.2
+            if not Camera then
+                return 0.15, 0.15
+            end
+            local Viewport = Camera.ViewportSize
+            local MinSize = InitInfo.Data.MinSize
+            local MinScaleX = math.clamp(MinSize.X / math.max(Viewport.X * Scale, 1), 0.05, 0.95)
+            local MinScaleY = math.clamp(MinSize.Y / math.max(Viewport.Y * Scale, 1), 0.05, 0.95)
+            return MinScaleX, MinScaleY
+        end
+
+        InitInfo.Functions.ClampSize = function()
+            local Frame = InitInfo.Objects.MainFrame
+            if not Frame or Night.Config.UI.FullScreen then return end
+            local MinScaleX, MinScaleY = InitInfo.Functions.GetMinScale()
+            local CurrX = Frame.Size.X.Scale
+            local CurrY = Frame.Size.Y.Scale
+            if CurrX < MinScaleX or CurrY < MinScaleY then
+                local NewX = math.max(CurrX, MinScaleX)
+                local NewY = math.max(CurrY, MinScaleY)
+                Frame.Size = UDim2.fromScale(NewX, NewY)
+                Night.Config.UI.Size = {X = NewX, Y = NewY}
+            end
+        end
+
+        local SizeCamera = workspace.CurrentCamera
+        if SizeCamera then
+            table.insert(Night.Connections, SizeCamera:GetPropertyChangedSignal("ViewportSize"):Connect(InitInfo.Functions.ClampSize))
+        end
+        task.defer(InitInfo.Functions.ClampSize)
+
         InitInfo.Functions.Resize = function(input : InputObject)
             if InitInfo.Data.Resizing and not Night.Config.UI.FullScreen then
                 if not UserCamera then return end
@@ -945,12 +982,12 @@ do
                 local scaleX = delta.X * sensitivity
                 local scaleY = delta.Y * sensitivity
         
-                local minScale = 0.15
                 local maxScaleX = 0.95
                 local maxScaleY = 0.95
+                local MinScaleX, MinScaleY = InitInfo.Functions.GetMinScale()
         
-                local newScaleX = math.clamp(InitInfo.Objects.MainFrame.Size.X.Scale + scaleX, minScale, maxScaleX)
-                local newScaleY = math.clamp(InitInfo.Objects.MainFrame.Size.Y.Scale + scaleY, minScale, maxScaleY)
+                local newScaleX = math.clamp(InitInfo.Objects.MainFrame.Size.X.Scale + scaleX, MinScaleX, maxScaleX)
+                local newScaleY = math.clamp(InitInfo.Objects.MainFrame.Size.Y.Scale + scaleY, MinScaleY, maxScaleY)
         
                 TweenService:Create(InitInfo.Objects.MainFrame, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), {Size = UDim2.fromScale(newScaleX, newScaleY)}):Play()
                 InitInfo.Data.LastInputPosition = input.Position
@@ -1707,11 +1744,13 @@ do
 end
 
 do
-    Assets.Dashboard.RailRatio = 0.28
-    Assets.Dashboard.MinRailWidth = 120
-    Assets.Dashboard.MaxRailWidth = 220
-    Assets.Dashboard.Gap = 8
-    Assets.Dashboard.BottomInset = 16
+    Assets.Dashboard.RailRatio = 0.30
+    Assets.Dashboard.MinRailWidth = 160
+    Assets.Dashboard.MaxRailWidth = 240
+    Assets.Dashboard.Gap = 10
+    Assets.Dashboard.TopInset = 56
+    Assets.Dashboard.BottomInset = 18
+    Assets.Dashboard.SeparatorTransparency = 0.86
 
     Assets.Dashboard.GetRailWidth = function(Page)
         local Width = 0
@@ -1723,6 +1762,21 @@ do
         end
         local Inner = math.max(Width - 20, 0)
         return math.clamp(math.floor(Inner * Assets.Dashboard.RailRatio), Assets.Dashboard.MinRailWidth, Assets.Dashboard.MaxRailWidth)
+    end
+
+    -- the window controls (close/menu) sit on top of the left column, so both
+    -- columns start below them instead of running under the buttons
+    Assets.Dashboard.GetTopInset = function(Page)
+        local Inset = Assets.Dashboard.TopInset
+        local Nav = Night.Background and Night.Background.Objects and Night.Background.Objects.NavigationButtons
+        if Page and Nav and Nav.Parent and Nav.Visible then
+            local NavBottom = Nav.AbsolutePosition.Y + Nav.AbsoluteSize.Y
+            local PageTop = Page.AbsolutePosition.Y
+            if NavBottom > PageTop then
+                Inset = math.max(Inset, math.floor(NavBottom - PageTop) + 12)
+            end
+        end
+        return Inset
     end
 
     Assets.Dashboard.EnsureLayout = function(Dashboard)
@@ -1738,7 +1792,7 @@ do
                 Rail.Name = "TabRail"
                 Rail.AnchorPoint = Vector2.new(0, 1)
                 Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-                Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 0.87, 0)
+                Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
                 Rail.ZIndex = 3
                 local RailPad = Rail:FindFirstChildWhichIsA("UIPadding")
                 if RailPad then
@@ -1752,7 +1806,7 @@ do
             Content.AnchorPoint = Vector2.new(1, 1)
             Content.BackgroundTransparency = 1
             Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
-            Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 0.87, 0)
+            Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
             Content.ClipsDescendants = false
             Content.ZIndex = 1
 
@@ -1763,6 +1817,17 @@ do
             ContentPad.PaddingTop = UDim.new(0, 2)
 
             Dashboard.Objects.TabContent = Content
+
+            local Separator = Instance.new("Frame", Page)
+            Separator.Name = "TabSeparator"
+            Separator.AnchorPoint = Vector2.new(0, 1)
+            Separator.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            Separator.BackgroundTransparency = Assets.Dashboard.SeparatorTransparency
+            Separator.BorderSizePixel = 0
+            Separator.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
+            Separator.Size = UDim2.new(0, 1, 1, -(Assets.Dashboard.TopInset + Assets.Dashboard.BottomInset))
+            Separator.ZIndex = 2
+            Dashboard.Objects.TabSeparator = Separator
         end
 
         if not Dashboard.Functions.ApplyLayout then
@@ -1772,20 +1837,29 @@ do
                     return
                 end
                 local Rail = Dashboard.Objects.TabRail
+                local Separator = Dashboard.Objects.TabSeparator
                 local RailWidth = Assets.Dashboard.GetRailWidth(Page)
+                local TopInset = Assets.Dashboard.GetTopInset(Page)
+                local ColumnHeight = -(TopInset + Assets.Dashboard.BottomInset)
                 local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
                 if Rail then
                     Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-                    Rail.Size = UDim2.new(0, RailWidth, 0.87, 0)
+                    Rail.Size = UDim2.new(0, RailWidth, 1, ColumnHeight)
                     local SearchBox = Rail:FindFirstChildWhichIsA("TextBox", true)
                     if SearchBox then
-                        SearchBox.PlaceholderText = RailWidth < 150 and "Search..." or "Module Search..."
+                        SearchBox.PlaceholderText = RailWidth < 170 and "Search..." or "Module Search..."
                     end
                 end
 
                 Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
-                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0.87, 0)
+                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 1, ColumnHeight)
+
+                if Separator then
+                    Separator.Position = UDim2.new(0, RailWidth + math.floor(Assets.Dashboard.Gap / 2), 1, -Assets.Dashboard.BottomInset)
+                    Separator.Size = UDim2.new(0, 1, 1, ColumnHeight)
+                end
+
                 Dashboard.Objects.RailWidth = RailWidth
                 Dashboard.Objects.ContentWidth = ContentWidth
 
@@ -2120,16 +2194,16 @@ do
             RailWidth = RailWidth or Assets.Dashboard.GetRailWidth(tab.Dashboard.Objects.ActualPage)
             ContentWidth = ContentWidth or math.max(tab.Dashboard.Objects.ActualPage.AbsoluteSize.X - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
-            local Compact = RailWidth < 150
+            local Compact = RailWidth < 170
             tab.Objects.DashBoardButton.Size = UDim2.new(1, 0, 0, Compact and 46 or 52)
             tab.Objects.DashBoardButton.TextSize = Compact and 14 or 15
             tab.Objects.DashBoardButton.TextYAlignment = (tab.TabInfo and not Compact) and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
-            DashBoardButtonPad.PaddingLeft = UDim.new(0, Compact and 38 or 48)
-            DashBoardButtonPad.PaddingRight = UDim.new(0, Compact and 14 or 24)
+            DashBoardButtonPad.PaddingLeft = UDim.new(0, Compact and 36 or 48)
+            DashBoardButtonPad.PaddingRight = UDim.new(0, Compact and 10 or 24)
 
             UserIcon.Size = UDim2.fromOffset(Compact and 18 or 22, Compact and 18 or 22)
-            UserIcon.Position = UDim2.new(0, Compact and -30 or -36, 0.5, 0)
-            SelectionBar.Position = UDim2.new(0, Compact and -34 or -42, 0.5, 0)
+            UserIcon.Position = UDim2.new(0, Compact and -28 or -36, 0.5, 0)
+            SelectionBar.Position = UDim2.new(0, Compact and -32 or -42, 0.5, 0)
             ButtonArrow.Visible = not Compact
 
             if tab.Objects.TabInfoLabel then
