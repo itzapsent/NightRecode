@@ -1,0 +1,59 @@
+# Night — trimmed archive (gray / transparent UI lib)
+
+Source: https://github.com/null-wtf/Night (now mirrored at https://github.com/itzapsent/NightRecode)
+Commit: 94a88fa (2025-10-28) — loader V3.02, last commit before the NewNight redirect.
+Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
+
+## Contents
+
+    README.md          upstream readme
+    LICENSE.md         upstream licence
+    docs.md            upstream module tutorial
+    PROVENANCE.md      this file
+    UI-LIB.md          API reference for the UI library
+    example.lua        minimal script using the lib
+    Night/Loader.luau            7,568 B   bootstrap, plain
+    Night/Library/Init.lua     248,589 B   UI library, plain, locally modified
+    Night/Games/Universal.lua   82,340 B   universal game modules, plain
+    Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
+    Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
+
+## Local modifications to Init.lua
+
+Only the dashboard layout was touched — game modules, config, notifications and
+every widget are upstream code.
+
+    * dashboard tabs moved from a full-window list into a right-hand rail
+      (ScrollingFrame "TabRail", 196 px, see Assets.Dashboard.RailWidth)
+    * tab content docked into the left panel ("TabContent"), one panel per tab,
+      shown/hidden instead of rebuilt, so module state survives tab switches
+    * selected rail entry is highlighted (fill 17,17,17 at 0.45 + 3 px bar 195,195,195)
+    * tab selection is exclusive; first tab created is selected on load
+    * Assets.Dashboard.EnsureLayout / Select / RefreshSelection added
+    * floating-tab draggable overlay and the blurred TabBackground overlay removed
+      (window drag, resize, minimise, fullscreen and the toggle keybind unchanged)
+    * per-tab drag positions are no longer saved or restored
+
+## Removed (game-specific, not needed for UI work)
+
+    Night/Premium/                premium overlay, 264 KB lib + 490 KB obfuscated game modules
+    Night/Games/6872274481.lua    Blox Fruits modules, 226 KB
+    Night/Games/126884695634066.lua
+    Night/Games/*.lua             place-id stubs (13772394625, 8444591321, ...)
+
+## Shader.lua
+
+Only file still obfuscated — it was Luraph-protected on its single commit
+(e8d5aba, 2025-06-01), so no plain source exists. Universal.lua fetches it at
+runtime from raw.githubusercontent.com/itzapsent/NightRecode/.../Games/Shader.lua,
+so the local copy is archival. Delete it if you want a 100% readable tree.
+
+## Palette (the look from the screenshot)
+
+    loader :: TabColor = {value1 = 25, value2 = 25, value3 = 25}
+    loader :: TabTransparency = 0.03
+    Init.lua :: 65,65,65 toggle/stroke · 195,195,195 toggle-on and rail selection bar
+              135,135,135 rail button stroke gradient
+              15,15,15 main frame + blurred image 16255699706
+              239,239,239 text
+    gradient 29,59,95 -> 81,32,124  search-bar focus only (Enabled = false)

@@ -1,0 +1,153 @@
+# Night UI library — quick reference
+
+Library: `Night/Library/Init.lua` (248,589 B, plain Lua, layout modified — see Layout).
+Bootstrap: `Night/Loader.luau`.
+
+## What the library expects
+
+The loader builds `getgenv().Night` before the library runs. The library reads:
+
+    Night.Config.UI.Position   {X, Y}
+    Night.Config.UI.Size       {X, Y}
+    Night.Config.UI.Scale
+    Night.Config.UI.ToggleKeyCode
+    Night.Config.UI.TabColor   {value1, value2, value3}
+    Night.Config.UI.TabTransparency
+    Night.Config.UI.Notifications / Anim / ArrayList
+    Night.Config.Game.Modules / Keybinds / Sliders / TextBoxes / MiniToggles / Dropdowns / ModuleKeybinds / Other
+    Night.Notifications, Night.ArrayList, Night.Tabs.Tabs, Night.Pages
+
+Then it exposes:
+
+    Night.Assets        Assets   (Functions, Config, Font, Notifications, Dashboard, Pages, ...)
+    Night.Dashboard     page     "Dashboard"
+    Night.Tabs.Tabs     table    tab name -> tab object
+    Night.Background    objects  MainFrame, WindowControls, MainScreenGui
+    Night.Main          functions Load / Unload / ToggleVisibility / Uninject
+
+## Layout
+
+The dashboard is one screen, split left/right inside the Dashboard page:
+
+    Page ("Dashboard")
+    ├── Header "Dashboard"
+    ├── TabContent   (left, 1,-206)   one docked panel per tab, TabRailWidth + 10 gap
+    └── TabRail      (right, 196 px)  ScrollingFrame with the page search + tab buttons
+
+- Only the selected tab's panel is visible. Panels are created once and toggled,
+  never rebuilt, so toggles, settings panels and typed text survive tab switches.
+- The selected rail entry gets a filled background (17,17,17 at 0.45) and a 3 px
+  light bar (195,195,195); unselected entries sit at 0.7 transparency.
+- Tab buttons and the rail scroll (AutomaticCanvasSize = Y) when they don't fit.
+- The first tab created is selected automatically on load.
+
+Rail width, gap and panel padding live in `Assets.Dashboard.EnsureLayout`;
+tweak `Assets.Dashboard.RailWidth` (default 196) to resize the column.
+
+    Night.Assets.Dashboard.Select(tab)            -- show a tab (exclusive)
+    Night.Assets.Dashboard.RefreshSelection()     -- re-apply rail highlight
+    Night.Assets.Dashboard.EnsureLayout(page)     -- idempotent, builds the split
+
+## Tab
+
+    Night.Assets.Dashboard.NewTab({
+        Name = "Combat",
+        Icon = "rbxassetid://...",
+        TabInfo = "Subtitle under the name",
+        Dashboard = Night.Dashboard,
+    })
+    local tab = Night.Tabs.Tabs.Combat      -- NewTab returns nothing
+
+    tab.Functions.NewModule(data)
+    tab.Functions.ToggleTab(visible, anim, reopen)  -- selects / deselects the docked panel
+    tab.Functions.Search(result)
+    tab.Functions.Destroy()
+
+## Module
+
+    local m = tab.Functions.NewModule({
+        Name = "Aimbot",
+        Description = "Locks onto the nearest player",
+        Icon = "rbxassetid://...",
+        Flag = "Aimbot",        -- config key
+        Default = false,
+        Callback = function(self, enabled) ... end,
+    })
+
+    m.Functions.Toggle(enabled, override, notify, save, updateArray)
+    m.Functions.BindKeybind("E", true)
+    m.Functions.UnbindKeybind(true)
+    m.Functions.Destroy()
+    m.Data.Enabled          -- current state
+
+## Module settings
+
+All widgets take `Name, Description, Flag, Default, Hide, Callback` and return
+their own object with `SetVisiblity(bool)`.
+
+    m.Functions.Settings.TextBox({ Name, Description, Flag, Default, Placeholder, Callback })
+    m.Functions.Settings.MiniToggle({ Name, Description, Flag, Default, Callback(self, enabled) })
+    m.Functions.Settings.Slider({ Name, Description, Min, Max, Default, Decimals, DoubleValue, Callback(self, value) })
+    m.Functions.Settings.Dropdown({ Name, Description, Default, Options, SelectLimit, Callback(self, value) })
+    m.Functions.Settings.Button({ Name, Description, Flag, Callback })
+    m.Functions.Settings.Keybind({ Name, Description, Flag, Default, Callbacks = { Began, End, Changed(self, value) } })
+    m.Functions.Settings.NewSection({ Name, Flag })
+
+Notes: `Slider` accepts a plain number `Default` (it wraps it to `{Value2 = n}`);
+`DoubleValue = true` gives a two-handle range slider; `Dropdown` with
+`SelectLimit > 1` returns a table.
+
+## Pages (top-left navigation)
+
+    local Settings = Night.Assets.Pages.NewPage({ Name = "Settings", Icon = "rbxassetid://...", Default = false })
+    local page = Night.Assets.SettingsPage.Init(Settings)
+    local section = page.Functions.NewSection({ Name = "main" })
+    section.Functions.NewButton({ Name = "Uninject", Callback = function() Night.Assets.Main.Uninject() end })
+
+## Notifications
+
+    Night.Assets.Notifications.Send({
+        Description = "Loaded",
+        Duration = 4,
+        Flag = "optional-id",
+    })
+
+Notification palette lives at the top of Init.lua: background `79,79,79` at 0.05
+transparency, stroke white, timeline bar white.
+
+## Config
+
+    Night.Assets.Config.Save("UI", Night.Config.UI)
+    Night.Assets.Config.Load("UI", "UI")     -- writes to Night/Config/<file>.json
+
+Flags in modules and settings are the keys used for persistence. Game config is
+saved per place id.
+
+## Palette & assets
+
+Restyle points, all in Init.lua:
+
+    TabColor / TabTransparency          loader (ActualTab.ImageColor3)
+    65,65,65 / 195,195,195              toggle box + strokes
+    135,135,135                         dashboard stroke gradient
+    143,143,143                         tab prism (16255699706 tinted)
+    15,15,15                            main frame background
+    29,59,95 -> 81,32,124               search-bar focus gradient (UIGradient, Enabled = false)
+    MainFrame background image          rbxassetid://16255699706 (blurred gradient)
+    tab fill image                      rbxassetid://16286719854 (sliced)
+
+Font: `Assets.Font.Download("Product-Sans-Regular", <url>)` + `Assets.Font.create_family`.
+The URL is hardcoded to raw.githubusercontent.com/itzapsent/NightRecode — if you fork and
+rename, point it at your own repo or the font download 404s and the library aborts.
+
+## Window behaviour (unchanged)
+
+Dragging, resizing, minimise, fullscreen and the toggle keybind still live in
+`Assets.MainBackground` / `Assets.Main.ToggleVisibility`, not in the tab code.
+Per-tab dragging is gone: a tab is a docked panel, not a floating window.
+
+## Shader
+
+`Night/Games/Shader.lua` is Luraph-obfuscated upstream and is not run from disk:
+Universal.lua fetches it from raw.githubusercontent.com/itzapsent/NightRecode at
+runtime. Keep it only as a reference; the UI does not need it.
