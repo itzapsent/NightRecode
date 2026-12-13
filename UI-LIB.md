@@ -25,6 +25,45 @@ Then it exposes:
     Night.Background    objects  MainFrame, WindowControls, MainScreenGui
     Night.Main          functions Load / Unload / ToggleVisibility / Uninject
 
+## Home tab
+
+Every inject builds a `Home` tab inside the library itself (not a game file), so
+it is present in every game, first in the rail, and selected on load.
+
+```lua
+Night.HomeTab          -- the tab object
+Night.HomeTab.Functions.RefreshHome()   -- re-read stats and redraw the grid
+```
+
+It holds two cards instead of a module list:
+
+- **Account card** — "Welcome back", your display name, avatar headshot with an
+  online dot, `@username`, plan line and the running execution count.
+- **Executions card** — a GitHub-style contribution grid for the last 12 months:
+  53 week columns, Mon/Wed/Fri row labels, month labels, five green levels and a
+  Less → More legend. Cell size is computed from the panel width (3–14 px) and the
+  grid is rebuilt whenever the page resizes.
+
+### Stats
+
+Executions are counted locally, per device:
+
+    Night/Config/Stats.json
+    {
+        Executions = 1284,                      -- lifetime total
+        Since      = 1730000000,                -- first inject
+        Days       = { ["2026-12-13"] = 12 }    -- per day bucket
+    }
+
+One is recorded per inject and one per module turned on (restores from a saved
+config do not count). Writes are throttled to at most one every 5 seconds.
+
+```lua
+Night.Assets.Stats.Record(1)      -- add an execution to today
+Night.Assets.Stats.Year(364)      -- total, active days over the last year
+Night.Assets.Stats.Format(1284)   -- "1,284"
+```
+
 ## Layout
 
 The dashboard is one screen: a tab column on the LEFT, the selected tab's options

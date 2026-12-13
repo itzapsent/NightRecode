@@ -10,6 +10,10 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/itzapsent/NightRecode
 
 # The Night Project
 
+The dashboard opens on a **Home** tab: your account card and a GitHub-style
+executions grid for the last 12 months. Usage is counted locally in
+`Night/Config/Stats.json` and stays across games.
+
 This project aims to provide a single script for all your needs. UI design is from EXE 5.
 
 > [!WARNING]

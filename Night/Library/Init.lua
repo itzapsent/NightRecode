@@ -219,6 +219,84 @@ do
     
 end
 
+do
+    Assets.Stats = {Data = nil, Dirty = false, SavedAt = -math.huge}
+
+    Assets.Stats.Init = function()
+        if Assets.Stats.Data then
+            return Assets.Stats.Data
+        end
+
+        local Data = {Days = {}, Executions = 0, Since = os.time()}
+        local ok, Loaded = pcall(function()
+            return Assets.Config.Load("Stats")
+        end)
+        if ok and type(Loaded) == "table" then
+            if type(Loaded.Days) == "table" then
+                Data.Days = Loaded.Days
+            end
+            Data.Executions = tonumber(Loaded.Executions) or 0
+            Data.Since = tonumber(Loaded.Since) or Data.Since
+        end
+
+        Assets.Stats.Data = Data
+        return Data
+    end
+
+    Assets.Stats.Save = function()
+        local Data = Assets.Stats.Init()
+        pcall(function()
+            Assets.Config.Save("Stats", Data)
+        end)
+        Assets.Stats.SavedAt = os.clock()
+        Assets.Stats.Dirty = false
+    end
+
+    Assets.Stats.Key = function(Time)
+        return os.date("%Y-%m-%d", Time or os.time())
+    end
+
+    -- one call per execution: each inject, each module turned on
+    Assets.Stats.Record = function(Amount)
+        local Data = Assets.Stats.Init()
+        local Value = Amount or 1
+        local Key = Assets.Stats.Key()
+        Data.Days[Key] = (tonumber(Data.Days[Key]) or 0) + Value
+        Data.Executions = (tonumber(Data.Executions) or 0) + Value
+        Assets.Stats.Dirty = true
+
+        if os.clock() - Assets.Stats.SavedAt > 5 then
+            Assets.Stats.Save()
+        end
+        return Data
+    end
+
+    Assets.Stats.Year = function(DaysBack)
+        local Data = Assets.Stats.Init()
+        local Total, Active = 0, 0
+        local Now = os.time()
+        local Span = DaysBack or 364
+        for i = 0, Span do
+            local Count = tonumber(Data.Days[Assets.Stats.Key(Now - i * 86400)]) or 0
+            if Count > 0 then
+                Total = Total + Count
+                Active = Active + 1
+            end
+        end
+        return Total, Active
+    end
+
+    Assets.Stats.Format = function(Number)
+        local Text = tostring(math.floor(tonumber(Number) or 0))
+        local Output = Text:reverse():gsub("(%d%d%d)", "%1,")
+        Output = Output:reverse()
+        while Output:sub(1, 1) == "," do
+            Output = Output:sub(2)
+        end
+        return Output
+    end
+end
+
 local function GetTextBounds(str: string, font: Font, textsize: number)
     local Params = Instance.new("GetTextBoundsParams")
     Params.Text = str
@@ -1891,6 +1969,422 @@ do
         Assets.Dashboard.RefreshSelection()
     end
 
+
+    -- Home tab: account card + GitHub style execution heatmap. Lives in the
+    -- library, so every game gets it whether or not it ships its own tabs.
+    Assets.Dashboard.BuildHome = function(tab)
+        local Page = tab and tab.Objects and tab.Objects.ActualTab
+        if not Page then
+            return
+        end
+
+        tab.Data.Home = true
+        if tab.Objects.ScrollFrame then
+            tab.Objects.ScrollFrame.Visible = false
+        end
+
+        local Player = LocalPlayer
+        local Home = Instance.new("Frame", Page)
+        Home.Name = "HomeContent"
+        Home.AnchorPoint = Vector2.new(0.5, 0)
+        Home.BackgroundTransparency = 1
+        Home.Position = UDim2.new(0.5, 0, 0.04, 50)
+        Home.Size = UDim2.new(1, -10, 1, -70)
+        Home.ZIndex = 2
+
+        local HomeScroll = Instance.new("ScrollingFrame", Home)
+        HomeScroll.BackgroundTransparency = 1
+        HomeScroll.BorderSizePixel = 0
+        HomeScroll.Position = UDim2.fromScale(0, 0)
+        HomeScroll.Size = UDim2.fromScale(1, 1)
+        HomeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        HomeScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        HomeScroll.ScrollBarThickness = 2
+        HomeScroll.ScrollBarImageTransparency = 0.5
+        HomeScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+        HomeScroll.ZIndex = 2
+
+        local HomeList = Instance.new("UIListLayout", HomeScroll)
+        HomeList.SortOrder = Enum.SortOrder.LayoutOrder
+        HomeList.Padding = UDim.new(0, 10)
+
+        local HomePad = Instance.new("UIPadding", HomeScroll)
+        HomePad.PaddingBottom = UDim.new(0, 12)
+        HomePad.PaddingLeft = UDim.new(0, 2)
+        HomePad.PaddingRight = UDim.new(0, 8)
+
+        local function FontFace(Weight)
+            return Font.new("rbxassetid://12187365364", Weight)
+        end
+
+        local function NewCard(Order, Height)
+            local Card = Instance.new("Frame", HomeScroll)
+            Card.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            Card.BackgroundTransparency = 0.8
+            Card.BorderSizePixel = 0
+            Card.LayoutOrder = Order
+            Card.Size = UDim2.new(1, -8, 0, Height)
+            Card.ZIndex = 3
+            Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 15)
+
+            local Stroke = Instance.new("UIStroke", Card)
+            Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            Stroke.Color = Color3.fromRGB(255, 255, 255)
+            Stroke.Transparency = 0.93
+
+            local Pad = Instance.new("UIPadding", Card)
+            Pad.PaddingBottom = UDim.new(0, 16)
+            Pad.PaddingLeft = UDim.new(0, 18)
+            Pad.PaddingRight = UDim.new(0, 18)
+            Pad.PaddingTop = UDim.new(0, 16)
+
+            return Card
+        end
+
+        local function NewLabel(Parent, Text, Size, Transparency, Weight, Order)
+            local Label = Instance.new("TextLabel", Parent)
+            Label.BackgroundTransparency = 1
+            Label.FontFace = FontFace(Weight or Enum.FontWeight.Regular)
+            Label.Text = Text
+            Label.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Label.TextSize = Size or 14
+            Label.TextTransparency = Transparency or 0.2
+            Label.TextXAlignment = Enum.TextXAlignment.Left
+            Label.TextYAlignment = Enum.TextYAlignment.Center
+            Label.LayoutOrder = Order or 1
+            Label.ZIndex = 4
+            Label.Size = UDim2.new(1, 0, 0, (Size or 14) + 6)
+            return Label
+        end
+
+        ---------- welcome card ----------
+        local Welcome = NewCard(1, 134)
+
+        local WelcomeInfo = Instance.new("Frame", Welcome)
+        WelcomeInfo.AnchorPoint = Vector2.new(0, 0.5)
+        WelcomeInfo.BackgroundTransparency = 1
+        WelcomeInfo.Position = UDim2.new(0, 0, 0.5, 0)
+        WelcomeInfo.Size = UDim2.new(1, -340, 1, 0)
+        WelcomeInfo.ZIndex = 4
+
+        local WelcomeList = Instance.new("UIListLayout", WelcomeInfo)
+        WelcomeList.Padding = UDim.new(0, 2)
+        WelcomeList.SortOrder = Enum.SortOrder.LayoutOrder
+        WelcomeList.VerticalAlignment = Enum.VerticalAlignment.Center
+
+        NewLabel(WelcomeInfo, "Welcome back,", 15, 0.45, Enum.FontWeight.Regular, 1)
+        NewLabel(WelcomeInfo, (Player and (Player.DisplayName or Player.Name) or "Guest") .. " 👋", 24, 0.05, Enum.FontWeight.SemiBold, 2)
+
+        local WelcomeSpacer = Instance.new("Frame", WelcomeInfo)
+        WelcomeSpacer.BackgroundTransparency = 1
+        WelcomeSpacer.LayoutOrder = 3
+        WelcomeSpacer.Size = UDim2.new(1, 0, 0, 8)
+
+        NewLabel(WelcomeInfo, "Night Recode is ready.", 15, 0.1, Enum.FontWeight.SemiBold, 4)
+        NewLabel(WelcomeInfo, "Thank you for using Night!", 13, 0.45, Enum.FontWeight.Regular, 5)
+
+        local Profile = Instance.new("Frame", Welcome)
+        Profile.AnchorPoint = Vector2.new(1, 0.5)
+        Profile.BackgroundTransparency = 1
+        Profile.Position = UDim2.new(1, 0, 0.5, 0)
+        Profile.Size = UDim2.new(0, 330, 1, 0)
+        Profile.ZIndex = 4
+
+        local AvatarFrame = Instance.new("Frame", Profile)
+        AvatarFrame.AnchorPoint = Vector2.new(0, 0.5)
+        AvatarFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+        AvatarFrame.Position = UDim2.new(0, 0, 0.5, 0)
+        AvatarFrame.Size = UDim2.fromOffset(64, 64)
+        AvatarFrame.ClipsDescendants = true
+        AvatarFrame.ZIndex = 4
+        Instance.new("UICorner", AvatarFrame).CornerRadius = UDim.new(1, 0)
+
+        local AvatarStroke = Instance.new("UIStroke", AvatarFrame)
+        AvatarStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        AvatarStroke.Color = Color3.fromRGB(255, 255, 255)
+        AvatarStroke.Transparency = 0.8
+
+        local Avatar = Instance.new("ImageLabel", AvatarFrame)
+        Avatar.BackgroundTransparency = 1
+        Avatar.Size = UDim2.fromScale(1, 1)
+        Avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(Player and Player.UserId or 1) .. "&w=150&h=150"
+        Avatar.ScaleType = Enum.ScaleType.Crop
+        Avatar.ZIndex = 4
+
+        local OnlineDot = Instance.new("Frame", Profile)
+        OnlineDot.AnchorPoint = Vector2.new(1, 1)
+        OnlineDot.BackgroundColor3 = Color3.fromRGB(35, 209, 96)
+        OnlineDot.BorderSizePixel = 0
+        OnlineDot.Position = UDim2.new(0, 62, 0.5, 32)
+        OnlineDot.Size = UDim2.fromOffset(14, 14)
+        OnlineDot.ZIndex = 5
+        Instance.new("UICorner", OnlineDot).CornerRadius = UDim.new(1, 0)
+
+        local DotStroke = Instance.new("UIStroke", OnlineDot)
+        DotStroke.Color = Color3.fromRGB(12, 12, 12)
+        DotStroke.Thickness = 2
+
+        local ProfileInfo = Instance.new("Frame", Profile)
+        ProfileInfo.AnchorPoint = Vector2.new(0, 0.5)
+        ProfileInfo.BackgroundTransparency = 1
+        ProfileInfo.Position = UDim2.new(0, 80, 0.5, 0)
+        ProfileInfo.Size = UDim2.new(1, -80, 1, 0)
+        ProfileInfo.ZIndex = 4
+
+        local ProfileList = Instance.new("UIListLayout", ProfileInfo)
+        ProfileList.Padding = UDim.new(0, 3)
+        ProfileList.SortOrder = Enum.SortOrder.LayoutOrder
+        ProfileList.VerticalAlignment = Enum.VerticalAlignment.Center
+
+        NewLabel(ProfileInfo, "@" .. tostring(Player and Player.Name or "player"), 15, 0.05, Enum.FontWeight.SemiBold, 1)
+        NewLabel(ProfileInfo, "Subscription: Free", 13, 0.4, Enum.FontWeight.Regular, 2)
+        local Executions = NewLabel(ProfileInfo, "Executions: 0", 13, 0.4, Enum.FontWeight.Regular, 3)
+
+        ---------- executions card ----------
+        local ExecCard = NewCard(2, 240)
+        ExecCard.ClipsDescendants = false
+
+        local ExecTitle = Instance.new("TextLabel", ExecCard)
+        ExecTitle.BackgroundTransparency = 1
+        ExecTitle.Position = UDim2.fromOffset(0, 0)
+        ExecTitle.Size = UDim2.new(1, -180, 0, 24)
+        ExecTitle.FontFace = FontFace(Enum.FontWeight.SemiBold)
+        ExecTitle.Text = "0 executions in the last year"
+        ExecTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+        ExecTitle.TextSize = 16
+        ExecTitle.TextTransparency = 0.05
+        ExecTitle.TextXAlignment = Enum.TextXAlignment.Left
+        ExecTitle.ZIndex = 4
+
+        local ExecMeta = Instance.new("TextLabel", ExecCard)
+        ExecMeta.AnchorPoint = Vector2.new(1, 0)
+        ExecMeta.BackgroundTransparency = 1
+        ExecMeta.Position = UDim2.new(1, 0, 0, 2)
+        ExecMeta.Size = UDim2.fromOffset(170, 20)
+        ExecMeta.FontFace = FontFace(Enum.FontWeight.Regular)
+        ExecMeta.Text = "Last 12 months"
+        ExecMeta.TextColor3 = Color3.fromRGB(255, 255, 255)
+        ExecMeta.TextSize = 13
+        ExecMeta.TextTransparency = 0.45
+        ExecMeta.TextXAlignment = Enum.TextXAlignment.Right
+        ExecMeta.ZIndex = 4
+
+        local Grid = Instance.new("Frame", ExecCard)
+        Grid.BackgroundTransparency = 1
+        Grid.Position = UDim2.fromOffset(0, 34)
+        Grid.Size = UDim2.new(1, 0, 0, 140)
+        Grid.ZIndex = 4
+
+        local FooterNote = Instance.new("TextLabel", ExecCard)
+        FooterNote.AnchorPoint = Vector2.new(0, 1)
+        FooterNote.BackgroundTransparency = 1
+        FooterNote.Position = UDim2.new(0, 0, 1, 0)
+        FooterNote.Size = UDim2.new(0.55, 0, 0, 16)
+        FooterNote.FontFace = FontFace(Enum.FontWeight.Regular)
+        FooterNote.Text = "One square per day, counted and stored on this device."
+        FooterNote.TextColor3 = Color3.fromRGB(255, 255, 255)
+        FooterNote.TextSize = 12
+        FooterNote.TextTransparency = 0.5
+        FooterNote.TextXAlignment = Enum.TextXAlignment.Left
+        FooterNote.ZIndex = 4
+
+        local Legend = Instance.new("Frame", ExecCard)
+        Legend.AnchorPoint = Vector2.new(1, 1)
+        Legend.BackgroundTransparency = 1
+        Legend.Position = UDim2.new(1, 0, 1, 0)
+        Legend.Size = UDim2.fromOffset(132, 16)
+        Legend.ZIndex = 4
+
+        local LegendList = Instance.new("UIListLayout", Legend)
+        LegendList.FillDirection = Enum.FillDirection.Horizontal
+        LegendList.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        LegendList.SortOrder = Enum.SortOrder.LayoutOrder
+        LegendList.Padding = UDim.new(0, 3)
+        LegendList.VerticalAlignment = Enum.VerticalAlignment.Center
+
+        local LevelColors = {
+            Color3.fromRGB(30, 34, 40),
+            Color3.fromRGB(14, 68, 41),
+            Color3.fromRGB(0, 109, 50),
+            Color3.fromRGB(38, 166, 65),
+            Color3.fromRGB(57, 211, 83),
+        }
+
+        local function LegendText(Text, Order)
+            local Label = Instance.new("TextLabel", Legend)
+            Label.BackgroundTransparency = 1
+            Label.FontFace = FontFace(Enum.FontWeight.Regular)
+            Label.LayoutOrder = Order
+            Label.Size = UDim2.fromOffset(28, 14)
+            Label.Text = Text
+            Label.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Label.TextSize = 11
+            Label.TextTransparency = 0.5
+            Label.ZIndex = 4
+            return Label
+        end
+
+        LegendText("Less", 1)
+        for Index = 1, 5 do
+            local Square = Instance.new("Frame", Legend)
+            Square.BackgroundColor3 = LevelColors[Index]
+            Square.BorderSizePixel = 0
+            Square.LayoutOrder = 1 + Index
+            Square.Size = UDim2.fromOffset(10, 10)
+            Square.ZIndex = 4
+            Instance.new("UICorner", Square).CornerRadius = UDim.new(0, 2)
+        end
+        LegendText("More", 7)
+
+        local GridCells = {}
+
+        local function BuildGrid()
+            for _, Cell in GridCells do
+                Cell:Destroy()
+            end
+            table.clear(GridCells)
+
+            local Width = Grid.AbsoluteSize.X
+            if not Width or Width <= 0 then
+                return
+            end
+
+            local Data = Assets.Stats.Init()
+            local Total = Assets.Stats.Year(364)
+            ExecTitle.Text = Assets.Stats.Format(Total) .. " executions in the last year"
+            Executions.Text = "Executions: " .. Assets.Stats.Format(Data.Executions or 0)
+
+            local Now = os.time()
+            local Days = 371
+            local Start = Now - (Days - 1) * 86400
+            local Offset = tonumber(os.date("%w", Start)) or 0
+            local Cols = math.ceil((Days + Offset) / 7)
+
+            local LabelWidth = 30
+            local Gap = 3
+            local Cell = math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols)
+            if Cell < 6 then
+                Gap = 2
+                Cell = math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols)
+            end
+            if Cell < 4 then
+                Gap = 1
+                Cell = math.max(math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols), 3)
+            end
+            Cell = math.clamp(Cell, 3, 14)
+
+            local Step = Cell + Gap
+            local GridHeight = 18 + 7 * Cell + 6 * Gap
+            Grid.Size = UDim2.new(1, 0, 0, GridHeight)
+            ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 40)
+
+            local LastMonth = nil
+            for Col = 0, Cols - 1 do
+                local WeekStart = Start + (Col * 7 - Offset) * 86400
+                if WeekStart <= Now then
+                    local MonthText = os.date("%b", WeekStart)
+                    if MonthText ~= LastMonth then
+                        LastMonth = MonthText
+                        local Label = Instance.new("TextLabel", Grid)
+                        Label.BackgroundTransparency = 1
+                        Label.Position = UDim2.fromOffset(LabelWidth + Col * Step, 0)
+                        Label.Size = UDim2.fromOffset(30, 14)
+                        Label.FontFace = FontFace(Enum.FontWeight.Medium)
+                        Label.Text = MonthText
+                        Label.TextColor3 = Color3.fromRGB(255, 255, 255)
+                        Label.TextSize = 11
+                        Label.TextTransparency = 0.45
+                        Label.TextXAlignment = Enum.TextXAlignment.Left
+                        Label.ZIndex = 4
+                        table.insert(GridCells, Label)
+                    end
+                end
+            end
+
+            local DayLabels = {{1, "Mon"}, {3, "Wed"}, {5, "Fri"}}
+            for _, Entry in DayLabels do
+                local Label = Instance.new("TextLabel", Grid)
+                Label.BackgroundTransparency = 1
+                Label.Position = UDim2.fromOffset(0, 18 + Entry[1] * Step - 2)
+                Label.Size = UDim2.fromOffset(26, 12)
+                Label.FontFace = FontFace(Enum.FontWeight.Regular)
+                Label.Text = Entry[2]
+                Label.TextColor3 = Color3.fromRGB(255, 255, 255)
+                Label.TextSize = 10
+                Label.TextTransparency = 0.5
+                Label.TextXAlignment = Enum.TextXAlignment.Left
+                Label.ZIndex = 4
+                table.insert(GridCells, Label)
+            end
+
+            local Max = 0
+            for i = 0, Days - 1 do
+                local Count = tonumber(Data.Days[Assets.Stats.Key(Start + i * 86400)]) or 0
+                if Count > Max then
+                    Max = Count
+                end
+            end
+
+            for i = 0, Days - 1 do
+                local Slot = Offset + i
+                local Col = math.floor(Slot / 7)
+                local Row = Slot % 7
+                local Time = Start + i * 86400
+                local Count = tonumber(Data.Days[Assets.Stats.Key(Time)]) or 0
+
+                local Level = 0
+                if Count > 0 and Max > 0 then
+                    Level = math.clamp(math.ceil((Count / Max) * 4), 1, 4)
+                end
+
+                local Square = Instance.new("Frame", Grid)
+                Square.BackgroundColor3 = LevelColors[Level + 1]
+                Square.BorderSizePixel = 0
+                Square.Position = UDim2.fromOffset(LabelWidth + Col * Step, 18 + Row * Step)
+                Square.Size = UDim2.fromOffset(Cell, Cell)
+                Square.ZIndex = 4
+                Square.Name = os.date("%b %d", Time) .. " - " .. tostring(Count)
+                Instance.new("UICorner", Square).CornerRadius = UDim.new(0, math.max(math.floor(Cell / 5), 1))
+                table.insert(GridCells, Square)
+            end
+        end
+
+        local BuiltWidth = 0
+
+        local function Refresh()
+            local Width = Grid.AbsoluteSize.X
+            if Width and Width > 0 and Width ~= BuiltWidth then
+                BuiltWidth = Width
+                BuildGrid()
+            else
+                local Data = Assets.Stats.Init()
+                ExecTitle.Text = Assets.Stats.Format(Assets.Stats.Year(364)) .. " executions in the last year"
+                Executions.Text = "Executions: " .. Assets.Stats.Format(Data.Executions or 0)
+            end
+        end
+
+        tab.Functions.RefreshHome = function()
+            BuiltWidth = 0
+            Refresh()
+        end
+
+        local resizecon = Grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            if Grid.AbsoluteSize.X > 0 and Grid.AbsoluteSize.X ~= BuiltWidth then
+                BuiltWidth = Grid.AbsoluteSize.X
+                BuildGrid()
+            end
+        end)
+        table.insert(Night.Connections, resizecon)
+        table.insert(tab.Connections, resizecon)
+
+        task.defer(function()
+            if Grid.AbsoluteSize.X > 0 then
+                BuiltWidth = Grid.AbsoluteSize.X
+                BuildGrid()
+            end
+        end)
+    end
+
     Assets.Dashboard.NewTab = function(data)
         local tab = {
             Name = data and data.Name or "Tab",
@@ -1997,9 +2491,9 @@ do
             tab.Objects.TabInfoLabel = tabinfolabel
         end
 
-        if tab.Name == "Premium" then
-            tab.Tweens.PremiumGradient = TweenService:Create(strokegradient, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, math.huge, true), {Offset = Vector2.new(1,0)})
-            tab.Tweens.PremiumGradient:Play()
+        if tab.Name == "Home" then
+            tab.Tweens.HomeGradient = TweenService:Create(strokegradient, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, math.huge, true), {Offset = Vector2.new(1,0)})
+            tab.Tweens.HomeGradient:Play()
         end
 
         tab.Objects.ActualTab = Instance.new("ImageButton", Content)
@@ -2203,7 +2697,7 @@ do
                 local Token = tab.Data.AnimToken
                 local Animate = anim and Night.Config.UI.Anim
 
-                tab.Objects.ScrollFrame.Visible = visible
+                tab.Objects.ScrollFrame.Visible = visible and not tab.Data.Home
                 if visible then
                     if not reopen then
                         if not Night.CurrentOpenTab then
@@ -2227,6 +2721,9 @@ do
                     table.clear(resotredback.keybinds)
 
                     tab.Objects.ActualTab.Visible = true
+                    if tab.Functions.RefreshHome then
+                        tab.Functions.RefreshHome()
+                    end
                     if Animate then
                         tab.Objects.ActualTab.ImageTransparency = 1
                         TabScale.Scale = 1.04
@@ -2363,28 +2860,6 @@ do
                 Tab = tab,
                 Functions = {Toggle = nil, Settings = {}},
             }
-
-            if tab.Name == "Premium" then
-                ModuleData.Callback = function(self, callback)
-                    if callback then
-                        task.wait(0.3)
-                        Assets.Notifications.Send({
-                            Description = "Join https://discord.gg/qyKF3MydKz to purchase or get a trial",
-                            Duration = 4
-                        })
-
-                        if setclipboard then
-                            setclipboard("https://discord.gg/qyKF3MydKz")
-                        else
-                            if toclipboard then
-                                toclipboard("https://discord.gg/qyKF3MydKz")
-                            end
-                        end
-                        task.wait(0.1)
-                        ModuleData.Functions.Toggle(false, false, false, true, true)
-                    end
-                end
-            end
 
             -- the card itself: it wraps the header and the accordion body, so the
             -- settings stay inside the same border as the module instead of
@@ -2859,6 +3334,9 @@ do
                 if enabled then
                     if not ModuleData.Data.Enabled or override then
                         ModuleData.Data.Enabled = enabled
+                        if save and Assets.Stats then
+                            Assets.Stats.Record(1)
+                        end
                         task.spawn(function()
                             ModuleData.Callback(ModuleData, enabled)
                         end)
@@ -4725,12 +5203,15 @@ do
                 Icon = "rbxassetid://11295288868",
                 Default = true
             })
-            Assets.Dashboard.NewTab({
-                Name = "Premium",
+            local HomeTab = Assets.Dashboard.NewTab({
+                Name = "Home",
                 Icon = "rbxassetid://102351199755031",
-                TabInfo = "Powerful modules kept premium",
+                TabInfo = "Your account and usage",
                 Dashboard = Night.Dashboard
             })
+            Assets.Dashboard.BuildHome(HomeTab)
+            Night.HomeTab = HomeTab
+            Assets.Stats.Record(1)
 
             local Settings = Assets.Pages.NewPage({
                 Name = "Settings",
