@@ -2399,7 +2399,7 @@ do
             ModuleData.Objects.Module.AutoButtonColor = false
             ModuleData.Objects.Module.BackgroundTransparency = 0.95
             ModuleData.Objects.Module.Size = UDim2.new(1, 0, 0, 65)
-            ModuleData.Objects.Module.ZIndex = 2
+            ModuleData.Objects.Module.ZIndex = 1
             ModuleData.Objects.Module.ImageTransparency = 1
             ModuleData.Objects.Module.ClipsDescendants = true
             Instance.new("UICorner", ModuleData.Objects.Module).CornerRadius = UDim.new(0, 15)
@@ -2418,6 +2418,7 @@ do
             ModuleIcon.Image = ModuleData.Icon
             ModuleIcon.ImageColor3 = Color3.fromRGB(255,255,255)
             ModuleIcon.ScaleType = Enum.ScaleType.Fit
+            ModuleIcon.ZIndex = 6
 
             local ModuleDetails = Instance.new("Frame", ModuleData.Objects.Module)
             ModuleDetails.BackgroundTransparency = 1
@@ -2432,7 +2433,7 @@ do
             local NameText = Instance.new("TextLabel", ModuleDetails)
             NameText.BackgroundTransparency = 1
             NameText.Size = UDim2.fromScale(1, 0.35)
-            NameText.ZIndex = 2
+            NameText.ZIndex = 6
             NameText.FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.Medium)
             NameText.Text = ModuleData.Name
             NameText.TextColor3 = Color3.fromRGB(255,255,255)
@@ -2445,7 +2446,7 @@ do
             KeybindInfoText.AnchorPoint = Vector2.new(0.5, 1)
             KeybindInfoText.BackgroundTransparency = 1
             KeybindInfoText.Size = UDim2.new(0.9, 0, 0, 15)
-            KeybindInfoText.ZIndex = 2
+            KeybindInfoText.ZIndex = 6
             KeybindInfoText.FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.Regular)
             KeybindInfoText.Text = "No Keybind Set"
             KeybindInfoText.TextColor3 = Color3.fromRGB(255,255,255)
@@ -2466,6 +2467,7 @@ do
             KeybindInfoIcon.ImageColor3 = Color3.fromRGB(255,255,255)
             KeybindInfoIcon.ImageTransparency = 0.5
             KeybindInfoIcon.ScaleType = Enum.ScaleType.Fit
+            KeybindInfoIcon.ZIndex = 6
 
             local Requirements = Instance.new("Frame", ModuleData.Objects.Module)
             Requirements.AnchorPoint = Vector2.new(0.5, 0)
@@ -2480,13 +2482,27 @@ do
             RequirementsList.Padding = UDim.new(0, 10)
             RequirementsList.HorizontalAlignment = Enum.HorizontalAlignment.Right
 
+            Requirements.ZIndex = 5
+
+            -- only the header strip toggles the row; anything inside the settings
+            -- panel is below it, so editing a setting can never collapse it
+            local RowToggle = Instance.new("TextButton", ModuleData.Objects.Module)
+            RowToggle.Name = "RowToggle"
+            RowToggle.AutoButtonColor = false
+            RowToggle.BackgroundTransparency = 1
+            RowToggle.Text = ""
+            RowToggle.Position = UDim2.fromOffset(0, 0)
+            RowToggle.Size = UDim2.new(1, 0, 0, 140)
+            RowToggle.ZIndex = 1
+            ModuleData.Objects.RowToggle = RowToggle
+
 
             local ToggleButton = Instance.new("ImageButton", Requirements)
             ToggleButton.AutoButtonColor = false
             ToggleButton.BackgroundColor3 = Color3.fromRGB(43, 43, 43)
             ToggleButton.Position = UDim2.fromOffset(0, 55)
             ToggleButton.Size = UDim2.fromOffset(40, 40)
-            ToggleButton.ZIndex = 2
+            ToggleButton.ZIndex = 6
             Instance.new("UICorner", ToggleButton).CornerRadius = UDim.new(1, 0)
 
             local ToggleButtonPadding = Instance.new("UIPadding", ToggleButton)
@@ -2496,7 +2512,7 @@ do
             ToggleButtonEnabledIcon.BackgroundTransparency = 1
             ToggleButtonEnabledIcon.Position = UDim2.fromScale(0, 0.25)
             ToggleButtonEnabledIcon.Size = UDim2.fromOffset(20, 20)
-            ToggleButtonEnabledIcon.ZIndex = 2
+            ToggleButtonEnabledIcon.ZIndex = 6
             ToggleButtonEnabledIcon.Image = "rbxassetid://3926305904"
             ToggleButtonEnabledIcon.ImageColor3 = Color3.fromRGB(255,255,255)
             ToggleButtonEnabledIcon.ImageRectOffset = Vector2.new(284, 4)
@@ -2512,6 +2528,7 @@ do
             DescriptionText.TextSize = 12
             DescriptionText.TextTransparency = 0.6
             DescriptionText.TextXAlignment = Enum.TextXAlignment.Left
+            DescriptionText.ZIndex = 6
 
             local SettingsButton = Instance.new("TextButton", Requirements)
             SettingsButton.AnchorPoint = Vector2.new(0.5, 0)
@@ -2526,7 +2543,7 @@ do
             SettingsButton.TextSize = 16
             SettingsButton.TextTransparency = 0.2
             SettingsButton.TextXAlignment = Enum.TextXAlignment.Left
-            SettingsButton.ZIndex = 2
+            SettingsButton.ZIndex = 6
             SettingsButton.Visible = false
             Instance.new("UICorner", SettingsButton).CornerRadius = UDim.new(0, 12)
 
@@ -2544,6 +2561,7 @@ do
             SettingsButtonIcon.ImageColor3 = Color3.fromRGB(255,255,255)
             SettingsButtonIcon.ImageTransparency = 0.5
             SettingsButtonIcon.ScaleType = Enum.ScaleType.Fit
+            SettingsButtonIcon.ZIndex = 6
 
             local Backbutton = Instance.new("ImageButton", tab.Objects.ActualTab)
             Backbutton.BackgroundColor3 = Color3.fromRGB(Night.Config.UI.TabColor.value1 + 20, Night.Config.UI.TabColor.value2 + 20, Night.Config.UI.TabColor.value3 + 20)
@@ -2573,6 +2591,7 @@ do
             ModuleSettings.AutomaticSize = Enum.AutomaticSize.Y
             ModuleSettings.ClipsDescendants = false
             ModuleSettings.Visible = false
+            ModuleSettings.ZIndex = 4
 
             local ModuleSettingsList = Instance.new("UIListLayout", ModuleSettings)
             ModuleSettingsList.SortOrder = Enum.SortOrder.LayoutOrder
@@ -2602,11 +2621,33 @@ do
             local db = false
 
             local function SettingsHeight()
-                local Height = ModuleSettings.AbsoluteSize.Y
-                if not Height or Height <= 0 then
-                    Height = ModuleSettingsList.AbsoluteContentSize.Y + 18
+                local Total = ModuleSettingsPad.PaddingTop.Offset + ModuleSettingsPad.PaddingBottom.Offset
+                local Count = 0
+                for i,v in ModuleData.Settings do
+                    local Main = v.Objects and v.Objects.MainInstance
+                    if Main and Main.Visible then
+                        local H = Main.Size.Y.Offset
+                        if not H or H <= 0 then
+                            H = 100
+                        end
+                        Total = Total + H
+                        Count = Count + 1
+                    end
                 end
-                return Height
+                if Count > 1 then
+                    Total = Total + (Count - 1) * ModuleSettingsList.Padding.Offset
+                end
+                if KeyBindButton.Visible then
+                    Total = Total + ModuleSettingsList.Padding.Offset + KeyBindButton.Size.Y.Offset
+                end
+                local Measured = ModuleSettings.AbsoluteSize.Y
+                if Measured and Measured > Total then
+                    Total = Measured
+                end
+                if Total <= 0 then
+                    Total = 80
+                end
+                return Total
             end
 
             local function RowHeight(Open)
@@ -2625,7 +2666,6 @@ do
                     ModuleData.Objects.Module.Size = Target
                 end
             end
-
             ModuleData.Functions.SetSettingsOpen = function(open)
                 if open == nil then
                     open = not ModuleData.Data.SettingsOpen
@@ -2637,17 +2677,19 @@ do
 
                 if open then
                     DropOpen = true
+                    ModuleData.Objects.Module.ClipsDescendants = false
                     for i,v in ModuleData.Settings do
                         if not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
                             v.Objects.MainInstance.Visible = true
                         end
                     end
                     ModuleSettings.Visible = true
+                    ApplyRowHeight(true)
                     task.spawn(function()
-                        if ModuleSettings.AbsoluteSize.Y <= 0 and ModuleSettingsList.AbsoluteContentSize.Y <= 0 then
-                            task.wait()
+                        task.wait()
+                        if ModuleData.Data.SettingsOpen then
+                            ApplyRowHeight(true)
                         end
-                        ApplyRowHeight(true)
                     end)
                     TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 90}):Play()
                 else
@@ -2656,12 +2698,12 @@ do
                     task.delay(0.4, function()
                         if not ModuleData.Data.SettingsOpen then
                             ModuleSettings.Visible = false
+                            ModuleData.Objects.Module.ClipsDescendants = true
                         end
                     end)
                 end
             end
-
-            local moduleclickcon = ModuleData.Objects.Module.MouseButton1Click:Connect(function()
+            local moduleclickcon = RowToggle.MouseButton1Click:Connect(function()
                 if db then return end
                 db = true
                 if ModuleData.Data.SettingsOpen then

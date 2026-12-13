@@ -93,9 +93,16 @@ module.Functions.SetSettingsOpen()       -- toggle
 module.Data.SettingsOpen                 -- current state
 ```
 
-The setting rows (`module.Functions.Settings.*`) are created once and moved
-into the accordion panel, so their state, typed values and sliders survive
-opening and closing.
+The setting rows (`module.Functions.Settings.*`) are built once inside the
+accordion panel, so their state, typed values and sliders survive opening and
+closing.
+
+Only the header strip (`module.Objects.RowToggle`, 140 px tall) toggles the row.
+The accordion body sits below it and has no click handler, so editing a slider,
+typing in a textbox or opening a dropdown can never collapse the panel. The row
+stops clipping while open (`ClipsDescendants`), and its height is the sum of the
+setting sizes plus the bind row, corrected by the measured layout one frame
+later.
 
 ## Tab
 
