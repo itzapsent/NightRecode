@@ -2569,6 +2569,18 @@ do
             Instance.new("UICorner", Backbutton).CornerRadius = UDim.new(1, 0)
             ModuleData.Objects.BackButton = Backbutton
 
+            local settingshovercon = SettingsButton.MouseEnter:Connect(function()
+                if not SettingsButton.Visible then return end
+                TweenService:Create(SettingsButton, TweenInfo.new(0.2), {BackgroundTransparency = 0.45}):Play()
+            end)
+            local settingsleavecon = SettingsButton.MouseLeave:Connect(function()
+                TweenService:Create(SettingsButton, TweenInfo.new(0.2), {BackgroundTransparency = 0.7}):Play()
+            end)
+            table.insert(Night.Connections, settingshovercon)
+            table.insert(Night.Connections, settingsleavecon)
+            table.insert(ModuleData.Connections, settingshovercon)
+            table.insert(ModuleData.Connections, settingsleavecon)
+
             local BackButtonIcon = Instance.new("ImageLabel", Backbutton)
             BackButtonIcon.AnchorPoint = Vector2.new(0.5, 0.5)
             BackButtonIcon.BackgroundTransparency = 1
@@ -2579,10 +2591,23 @@ do
             BackButtonIcon.ZIndex = 2
             BackButtonIcon.ScaleType = Enum.ScaleType.Fit
 
-            local ModuleSettings = Instance.new("Frame", RowHolder)
+            -- clip wrapper: its height is what gets tweened on open/close, so the
+            -- accordion reveals itself instead of popping into place. The panel
+            -- inside keeps AutomaticSize, so dropdowns still re-measure it.
+            local SettingsClip = Instance.new("Frame", RowHolder)
+            SettingsClip.Name = "ModuleSettingsClip"
+            SettingsClip.BackgroundTransparency = 1
+            SettingsClip.BorderSizePixel = 0
+            SettingsClip.LayoutOrder = 1
+            SettingsClip.Size = UDim2.new(1, 0, 0, 0)
+            SettingsClip.ClipsDescendants = true
+            SettingsClip.Visible = false
+            ModuleData.Objects.SettingsClip = SettingsClip
+
+            local ModuleSettings = Instance.new("Frame", SettingsClip)
             ModuleSettings.Name = "ModuleSettings"
             ModuleSettings.BackgroundTransparency = 1
-            ModuleSettings.LayoutOrder = 1
+            ModuleSettings.Position = UDim2.fromOffset(0, 0)
             ModuleSettings.Size = UDim2.new(1, 0, 0, 0)
             ModuleSettings.AutomaticSize = Enum.AutomaticSize.Y
             ModuleSettings.ClipsDescendants = false
@@ -2627,6 +2652,107 @@ do
                 end
             end
 
+            local function MeasureSettings()
+                local Total = ModuleSettingsPad.PaddingTop.Offset + ModuleSettingsPad.PaddingBottom.Offset
+                local Count = 0
+                for i,v in ModuleData.Settings do
+                    local Main = v.Objects and v.Objects.MainInstance
+                    if Main and Main.Visible then
+                        local H = Main.Size.Y.Offset
+                        if not H or H <= 0 then
+                            H = 100
+                        end
+                        Total = Total + H
+                        Count = Count + 1
+                    end
+                end
+                if Count > 0 and KeyBindButton.Visible then
+                    Total = Total + ModuleSettingsList.Padding.Offset + KeyBindButton.Size.Y.Offset
+                end
+                if Count > 1 then
+                    Total = Total + (Count - 1) * ModuleSettingsList.Padding.Offset
+                end
+                local Measured = ModuleSettings.AbsoluteSize.Y
+                if Measured and Measured > Total then
+                    Total = Measured
+                end
+                if Total <= 0 then
+                    Total = 80
+                end
+                return Total
+            end
+
+            -- setting rows fade + rise in one after another instead of all
+            -- snapping in on the same frame
+            local function FadeSettings()
+                local Index = 0
+                for i,v in ModuleData.Settings do
+                    local Main = v.Objects and v.Objects.MainInstance
+                    if Main and Main.Visible then
+                        Index = Index + 1
+                        local Stroke = Main:FindFirstChildOfClass("UIStroke")
+                        if Night.Config.UI.Anim then
+                            Main.BackgroundTransparency = 1
+                            if Stroke then Stroke.Transparency = 1 end
+                            task.delay(Index * 0.03, function()
+                                if not ModuleData.Data.SettingsOpen then return end
+                                TweenService:Create(Main, TweenInfo.new(0.25), {BackgroundTransparency = 0.8}):Play()
+                                if Stroke then
+                                    TweenService:Create(Stroke, TweenInfo.new(0.25), {Transparency = 0.95}):Play()
+                                end
+                            end)
+                        else
+                            Main.BackgroundTransparency = 0.8
+                            if Stroke then Stroke.Transparency = 0.95 end
+                        end
+                    end
+                end
+            end
+
+            local function OpenSettings()
+                for i,v in ModuleData.Settings do
+                    local Main = v.Objects and v.Objects.MainInstance
+                    if Main and not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
+                        Main.Visible = true
+                    end
+                end
+                SettingsClip.Visible = true
+                SettingsClip.AutomaticSize = Enum.AutomaticSize.None
+                SettingsClip.Size = UDim2.new(1, 0, 0, 0)
+                FadeSettings()
+
+                local Target = UDim2.new(1, 0, 0, MeasureSettings())
+                if Night.Config.UI.Anim then
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.32, Enum.EasingStyle.Exponential), {Size = Target})
+                    Tween.Completed:Connect(function(State)
+                        if State == Enum.PlaybackState.Completed and ModuleData.Data.SettingsOpen then
+                            SettingsClip.AutomaticSize = Enum.AutomaticSize.Y
+                        end
+                    end)
+                    Tween:Play()
+                else
+                    SettingsClip.Size = Target
+                    SettingsClip.AutomaticSize = Enum.AutomaticSize.Y
+                end
+            end
+
+            local function CloseSettings()
+                SettingsClip.AutomaticSize = Enum.AutomaticSize.None
+                SettingsClip.Size = UDim2.new(1, 0, 0, math.max(SettingsClip.AbsoluteSize.Y, 0))
+                if Night.Config.UI.Anim then
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 0)})
+                    Tween.Completed:Connect(function(State)
+                        if State == Enum.PlaybackState.Completed and not ModuleData.Data.SettingsOpen then
+                            SettingsClip.Visible = false
+                        end
+                    end)
+                    Tween:Play()
+                else
+                    SettingsClip.Size = UDim2.new(1, 0, 0, 0)
+                    SettingsClip.Visible = false
+                end
+            end
+
             ModuleData.Functions.SetSettingsOpen = function(open)
                 if open == nil then
                     open = not ModuleData.Data.SettingsOpen
@@ -2636,21 +2762,15 @@ do
                 ModuleData.Data.SettingsOpen = open
                 tab.Data.SettingsOpen = open
 
+                TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), {Rotation = open and 90 or 0}):Play()
+
                 if open then
                     DropOpen = true
-                    for i,v in ModuleData.Settings do
-                        local Main = v.Objects and v.Objects.MainInstance
-                        if Main and not table.find(ModuleData.Data.ExcludeSettingsVisiblity, v) then
-                            Main.Visible = true
-                        end
-                    end
-                    ModuleSettings.Visible = true
                     ApplyHeaderSize(true)
-                    TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 90}):Play()
+                    OpenSettings()
                 else
-                    ModuleSettings.Visible = false
                     ApplyHeaderSize(DropOpen)
-                    TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.2), {Rotation = 0}):Play()
+                    CloseSettings()
                 end
             end
 
@@ -2691,6 +2811,17 @@ do
             end)
             table.insert(Night.Connections, moduleclickcon)
             table.insert(ModuleData.Connections, moduleclickcon)
+
+            local modulehovercon = ModuleData.Objects.Module.MouseEnter:Connect(function()
+                TweenService:Create(RowHolder, TweenInfo.new(0.2), {BackgroundTransparency = 0.92}):Play()
+            end)
+            local moduleleavecon = ModuleData.Objects.Module.MouseLeave:Connect(function()
+                TweenService:Create(RowHolder, TweenInfo.new(0.2), {BackgroundTransparency = 0.95}):Play()
+            end)
+            table.insert(Night.Connections, modulehovercon)
+            table.insert(Night.Connections, moduleleavecon)
+            table.insert(ModuleData.Connections, modulehovercon)
+            table.insert(ModuleData.Connections, moduleleavecon)
 
             ModuleData.onToggles = {}
             ModuleData.Functions.Toggle = function(enabled: boolean, override: boolean, notify: boolean, save: boolean, updateArray: boolean)
