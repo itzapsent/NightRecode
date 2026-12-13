@@ -2058,7 +2058,7 @@ do
         end
 
         ---------- welcome card ----------
-        local Welcome = NewCard(1, 134)
+        local Welcome = NewCard(1, 144)
 
         local WelcomeInfo = Instance.new("Frame", Welcome)
         WelcomeInfo.AnchorPoint = Vector2.new(0, 0.5)
@@ -2139,6 +2139,40 @@ do
         NewLabel(ProfileInfo, "@" .. tostring(Player and Player.Name or "player"), 15, 0.05, Enum.FontWeight.SemiBold, 1)
         NewLabel(ProfileInfo, "Subscription: Free", 13, 0.4, Enum.FontWeight.Regular, 2)
         local Executions = NewLabel(ProfileInfo, "Executions: 0", 13, 0.4, Enum.FontWeight.Regular, 3)
+
+        -- the profile block collapses before it can squeeze the greeting
+        local function LayoutWelcome()
+            local Width = Welcome.AbsoluteSize.X
+            if Width <= 0 then
+                return
+            end
+
+            if Width >= 520 then
+                Profile.Visible = true
+                Profile.Size = UDim2.new(0, 330, 1, 0)
+                WelcomeInfo.Size = UDim2.new(1, -340, 1, 0)
+                AvatarFrame.Size = UDim2.fromOffset(64, 64)
+                ProfileInfo.Position = UDim2.new(0, 80, 0.5, 0)
+                ProfileInfo.Size = UDim2.new(1, -80, 1, 0)
+                OnlineDot.Position = UDim2.new(0, 62, 0.5, 32)
+            elseif Width >= 400 then
+                Profile.Visible = true
+                Profile.Size = UDim2.new(0, 210, 1, 0)
+                WelcomeInfo.Size = UDim2.new(1, -220, 1, 0)
+                AvatarFrame.Size = UDim2.fromOffset(48, 48)
+                ProfileInfo.Position = UDim2.new(0, 60, 0.5, 0)
+                ProfileInfo.Size = UDim2.new(1, -60, 1, 0)
+                OnlineDot.Position = UDim2.new(0, 46, 0.5, 24)
+            else
+                Profile.Visible = false
+                WelcomeInfo.Size = UDim2.new(1, 0, 1, 0)
+            end
+        end
+
+        LayoutWelcome()
+        local welcomecon = Welcome:GetPropertyChangedSignal("AbsoluteSize"):Connect(LayoutWelcome)
+        table.insert(Night.Connections, welcomecon)
+        table.insert(tab.Connections, welcomecon)
 
         ---------- executions card ----------
         local ExecCard = NewCard(2, 240)
