@@ -935,43 +935,6 @@ do
             end
         end))
     
-        InitInfo.Data.MinSize = Vector2.new(640, 440)
-
-        -- smallest scale that still leaves the window at least MinSize pixels,
-        -- so the rail and the panels never get squeezed into unreadable slivers
-        InitInfo.Functions.GetMinScale = function()
-            local Camera = workspace.CurrentCamera
-            local Scale = (InitInfo.Objects.MainFrameScale and InitInfo.Objects.MainFrameScale.Scale) or 1.2
-            if not Camera then
-                return 0.15, 0.15
-            end
-            local Viewport = Camera.ViewportSize
-            local MinSize = InitInfo.Data.MinSize
-            local MinScaleX = math.clamp(MinSize.X / math.max(Viewport.X * Scale, 1), 0.05, 0.95)
-            local MinScaleY = math.clamp(MinSize.Y / math.max(Viewport.Y * Scale, 1), 0.05, 0.95)
-            return MinScaleX, MinScaleY
-        end
-
-        InitInfo.Functions.ClampSize = function()
-            local Frame = InitInfo.Objects.MainFrame
-            if not Frame or Night.Config.UI.FullScreen then return end
-            local MinScaleX, MinScaleY = InitInfo.Functions.GetMinScale()
-            local CurrX = Frame.Size.X.Scale
-            local CurrY = Frame.Size.Y.Scale
-            if CurrX < MinScaleX or CurrY < MinScaleY then
-                local NewX = math.max(CurrX, MinScaleX)
-                local NewY = math.max(CurrY, MinScaleY)
-                Frame.Size = UDim2.fromScale(NewX, NewY)
-                Night.Config.UI.Size = {X = NewX, Y = NewY}
-            end
-        end
-
-        local SizeCamera = workspace.CurrentCamera
-        if SizeCamera then
-            table.insert(Night.Connections, SizeCamera:GetPropertyChangedSignal("ViewportSize"):Connect(InitInfo.Functions.ClampSize))
-        end
-        task.defer(InitInfo.Functions.ClampSize)
-
         InitInfo.Functions.Resize = function(input : InputObject)
             if InitInfo.Data.Resizing and not Night.Config.UI.FullScreen then
                 if not UserCamera then return end
@@ -984,10 +947,10 @@ do
         
                 local maxScaleX = 0.95
                 local maxScaleY = 0.95
-                local MinScaleX, MinScaleY = InitInfo.Functions.GetMinScale()
+                local minScale = 0.15
         
-                local newScaleX = math.clamp(InitInfo.Objects.MainFrame.Size.X.Scale + scaleX, MinScaleX, maxScaleX)
-                local newScaleY = math.clamp(InitInfo.Objects.MainFrame.Size.Y.Scale + scaleY, MinScaleY, maxScaleY)
+                local newScaleX = math.clamp(InitInfo.Objects.MainFrame.Size.X.Scale + scaleX, minScale, maxScaleX)
+                local newScaleY = math.clamp(InitInfo.Objects.MainFrame.Size.Y.Scale + scaleY, minScale, maxScaleY)
         
                 TweenService:Create(InitInfo.Objects.MainFrame, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), {Size = UDim2.fromScale(newScaleX, newScaleY)}):Play()
                 InitInfo.Data.LastInputPosition = input.Position
@@ -1750,6 +1713,24 @@ do
     Assets.Dashboard.Gap = 8
     Assets.Dashboard.BottomInset = 18
     Assets.Dashboard.SeparatorTransparency = 0.86
+    Assets.Dashboard.MinTopInset = 60
+    Assets.Dashboard.TopGap = 12
+
+    -- keeps both columns clear of the window controls (close / menu) and the
+    -- page header at any window size; measured live, so it tracks resizes
+    Assets.Dashboard.GetTopInset = function(Page, InnerHeight)
+        local Inset = Assets.Dashboard.MinTopInset
+        local Nav = Night.Background and Night.Background.Objects and Night.Background.Objects.NavigationButtons
+        if Page and Nav and Nav.Parent and Nav.Visible then
+            local NavBottom = Nav.AbsolutePosition.Y + Nav.AbsoluteSize.Y
+            local ContentTop = Page.AbsolutePosition.Y + 10
+            if NavBottom > ContentTop then
+                Inset = math.max(Inset, math.floor(NavBottom - ContentTop) + Assets.Dashboard.TopGap)
+            end
+        end
+        local Max = math.floor(math.max(InnerHeight or 0, 0) * 0.4)
+        return math.clamp(Inset, 0, math.max(Max, 0))
+    end
 
     Assets.Dashboard.GetRailWidth = function(Page)
         local Width = 0
@@ -1823,11 +1804,14 @@ do
                 local Rail = Dashboard.Objects.TabRail
                 local Separator = Dashboard.Objects.TabSeparator
                 local RailWidth = Assets.Dashboard.GetRailWidth(Page)
+                local InnerHeight = math.max(Page.AbsoluteSize.Y - 30, 0)
+                local TopInset = Assets.Dashboard.GetTopInset(Page, InnerHeight)
+                local ColumnHeight = math.max(InnerHeight - Assets.Dashboard.BottomInset - TopInset, 80)
                 local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
                 if Rail then
                     Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-                    Rail.Size = UDim2.new(0, RailWidth, 0.87, 0)
+                    Rail.Size = UDim2.new(0, RailWidth, 0, ColumnHeight)
                     local SearchBox = Rail:FindFirstChildWhichIsA("TextBox", true)
                     if SearchBox then
                         SearchBox.PlaceholderText = RailWidth < 150 and "Search..." or "Module Search..."
@@ -1835,11 +1819,11 @@ do
                 end
 
                 Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
-                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0.87, 0)
+                Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0, ColumnHeight)
 
                 if Separator then
                     Separator.Position = UDim2.new(0, RailWidth + math.floor(Assets.Dashboard.Gap / 2), 1, -Assets.Dashboard.BottomInset)
-                    Separator.Size = UDim2.new(0, 1, 0.87, 0)
+                    Separator.Size = UDim2.new(0, 1, 0, ColumnHeight)
                 end
 
                 Dashboard.Objects.RailWidth = RailWidth

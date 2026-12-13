@@ -47,15 +47,13 @@ on the RIGHT, split by a 1 px separator line.
 
 ### Responsiveness
 
-The window itself cannot be shrunk past 640 x 440 px
-(`InitInfo.Data.MinSize`); the resize grip and the viewport handler both clamp to
-that. Inside it, the split re-measures whenever the page changes size — window
-resize, fullscreen, UIScale, mobile — via
-`ActualPage:GetPropertyChangedSignal("AbsoluteSize")`:
+The split re-measures whenever the page changes size — window resize, fullscreen,
+UIScale, mobile — via `ActualPage:GetPropertyChangedSignal("AbsoluteSize")`:
 
     rail width  = clamp((pageWidth - 20) * RailRatio, MinRailWidth, MaxRailWidth)
     panel width = pageWidth - 20 - rail - Gap
-    height      = 0.87 * (pageHeight - 30), bottom anchored BottomInset up
+    top inset   = max(MinTopInset, bottom of the window controls + TopGap)
+    height      = innerHeight - BottomInset - top inset
 
 Tabs narrower than 150 px switch to a compact style (46 px row, 18 px icon,
 tighter padding, subtitle and chevron hidden, 14 px label); panel headers drop
@@ -69,12 +67,15 @@ Knobs, read on each pass:
     Night.Assets.Dashboard.MaxRailWidth          220
     Night.Assets.Dashboard.Gap                   8
     Night.Assets.Dashboard.BottomInset           18   -- gap under rail + panel
+    Night.Assets.Dashboard.MinTopInset           60   -- clears the page header
+    Night.Assets.Dashboard.TopGap                12   -- gap under the window controls
     Night.Assets.Dashboard.SeparatorTransparency 0.86
 
     Night.Assets.Dashboard.Select(tab)            -- show a tab (exclusive, re-lays out)
     Night.Assets.Dashboard.RefreshSelection()     -- re-apply rail highlight
     Night.Assets.Dashboard.EnsureLayout(page)     -- idempotent, builds the split
     Night.Assets.Dashboard.GetRailWidth(page)     -- current pixel width for the page
+    Night.Assets.Dashboard.GetTopInset(page, h)   -- current top gutter for the page
     page.Functions.ApplyLayout()                  -- force a re-measure
 
 ## Module settings
