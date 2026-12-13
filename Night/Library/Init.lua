@@ -1722,10 +1722,13 @@ do
         local Inset = Assets.Dashboard.MinTopInset
         local Nav = Night.Background and Night.Background.Objects and Night.Background.Objects.NavigationButtons
         if Page and Nav and Nav.Parent and Nav.Visible then
+            local Scale = Night.Background.Objects.MainFrameScale and Night.Background.Objects.MainFrameScale.Scale or 1
+            if not Scale or Scale <= 0 then Scale = 1 end
             local NavBottom = Nav.AbsolutePosition.Y + Nav.AbsoluteSize.Y
-            local ContentTop = Page.AbsolutePosition.Y + 10
+            local ContentTop = Page.AbsolutePosition.Y + (10 * Scale)
             if NavBottom > ContentTop then
-                Inset = math.max(Inset, math.floor(NavBottom - ContentTop) + Assets.Dashboard.TopGap)
+                local Needed = math.floor((NavBottom - ContentTop) / Scale) + Assets.Dashboard.TopGap
+                Inset = math.max(Inset, Needed)
             end
         end
         local Max = math.floor(math.max(InnerHeight or 0, 0) * 0.4)
