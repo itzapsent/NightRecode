@@ -39,6 +39,8 @@ on the RIGHT.
   never rebuilt, so toggles, settings panels and typed text survive tab switches.
 - The selected rail entry gets a filled background (17,17,17 at 0.45) and a 3 px
   light bar (195,195,195); unselected entries sit at 0.7 transparency.
+- Both columns stop `BottomInset` px above the page bottom, so panels never touch
+  the window edge.
 - Tab buttons and the rail scroll (AutomaticCanvasSize = Y) when they don't fit.
 - The first tab created is selected automatically on load.
 
@@ -62,6 +64,7 @@ Knobs, read on each pass:
     Night.Assets.Dashboard.MinRailWidth  120
     Night.Assets.Dashboard.MaxRailWidth  220
     Night.Assets.Dashboard.Gap           8
+    Night.Assets.Dashboard.BottomInset   16   -- gap under the rail/panel
 
     Night.Assets.Dashboard.Select(tab)            -- show a tab (exclusive, re-lays out)
     Night.Assets.Dashboard.RefreshSelection()     -- re-apply rail highlight

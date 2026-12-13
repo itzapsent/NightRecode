@@ -1711,6 +1711,7 @@ do
     Assets.Dashboard.MinRailWidth = 120
     Assets.Dashboard.MaxRailWidth = 220
     Assets.Dashboard.Gap = 8
+    Assets.Dashboard.BottomInset = 16
 
     Assets.Dashboard.GetRailWidth = function(Page)
         local Width = 0
@@ -1736,7 +1737,7 @@ do
             if Rail then
                 Rail.Name = "TabRail"
                 Rail.AnchorPoint = Vector2.new(0, 1)
-                Rail.Position = UDim2.new(0, 0, 1, 20)
+                Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
                 Rail.Size = UDim2.new(0, Assets.Dashboard.MinRailWidth, 0.87, 0)
                 Rail.ZIndex = 3
                 local RailPad = Rail:FindFirstChildWhichIsA("UIPadding")
@@ -1750,7 +1751,7 @@ do
             Content.Name = "TabContent"
             Content.AnchorPoint = Vector2.new(1, 1)
             Content.BackgroundTransparency = 1
-            Content.Position = UDim2.new(1, 0, 1, 20)
+            Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
             Content.Size = UDim2.new(1, -Assets.Dashboard.MinRailWidth, 0.87, 0)
             Content.ClipsDescendants = false
             Content.ZIndex = 1
@@ -1775,6 +1776,7 @@ do
                 local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
                 if Rail then
+                    Rail.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
                     Rail.Size = UDim2.new(0, RailWidth, 0.87, 0)
                     local SearchBox = Rail:FindFirstChildWhichIsA("TextBox", true)
                     if SearchBox then
@@ -1782,6 +1784,7 @@ do
                     end
                 end
 
+                Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
                 Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0.87, 0)
                 Dashboard.Objects.RailWidth = RailWidth
                 Dashboard.Objects.ContentWidth = ContentWidth

@@ -13,7 +13,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     UI-LIB.md          API reference for the UI library
     example.lua        minimal script using the lib
     Night/Loader.luau            7,568 B   bootstrap, plain
-    Night/Library/Init.lua     252,398 B   UI library, plain, locally modified
+    Night/Library/Init.lua     257,511 B   UI library, plain, locally modified
     Night/Games/Universal.lua   82,340 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
