@@ -2089,7 +2089,7 @@ do
         WelcomeSpacer.LayoutOrder = 3
         WelcomeSpacer.Size = UDim2.new(1, 0, 0, 8)
 
-        NewLabel(WelcomeInfo, "Night Recode is ready.", 15, 0.1, Enum.FontWeight.SemiBold, 4)
+        NewLabel(WelcomeInfo, "Night Recode.", 15, 0.1, Enum.FontWeight.SemiBold, 4)
         NewLabel(WelcomeInfo, "Thank you for using Night!", 13, 0.45, Enum.FontWeight.Regular, 5)
 
         local Profile = Instance.new("Frame", Welcome)
