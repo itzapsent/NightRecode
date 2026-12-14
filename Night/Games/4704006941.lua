@@ -17,9 +17,9 @@
 --   RE  ("HitBoss", bossModel)             damages a live boss from anywhere
 --   RE  ("UnlockWorld", n) ("TelePets", cf) ("Setting", "AutoEvolve", bool)
 --
--- Buying a blade does not equip it: the game buys, then the player presses
--- Equip which calls RF("EquipBlade", index). That is why a fresh blade looked
--- unequipped, so the buy loop equips the highest owned blade after every buy.
+-- Buying never equips: the game buys, then Equip is a separate RF call. The buy
+-- modules carry an Equip Best button for that one manual equip per click (no
+-- auto-equip loop, which fought the hotbar every second).
 --
 -- No mouse clicks, no teleports. Loops run at frame rate and only
 -- back off when a remote says there is nothing to do.
@@ -51,7 +51,9 @@ local D = {
     EnergyDelay = 0,
     AuraDelay = 0,
     RankDelay = 0,
-    PerkDelay = 0,
+    PerkDelay1 = 0,
+    PerkDelay2 = 0,
+    PerkDelay3 = 0,
     BossDelay = 0,
     BossRange = 120,
     EvolveDelay = 0,
@@ -85,14 +87,16 @@ local function SavedDropdown(Flag, Fallback)
 end
 
 D.Aim = SavedDropdown("RBTSAim2", D.Aim)
-D.ThrowDelay = SavedSlider("RBTSTDelay", D.ThrowDelay)
+D.ThrowDelay = SavedSlider("RBTSTDelay2", D.ThrowDelay)
 D.SellDelay = SavedSlider("RBTSSDelay", D.SellDelay)
 D.SellRing = SavedDropdown("RBTSSRing", D.SellRing)
 D.BladeDelay = SavedSlider("RBTSBladesDelay", D.BladeDelay)
 D.EnergyDelay = SavedSlider("RBTSEnergiesDelay", D.EnergyDelay)
 D.AuraDelay = SavedSlider("RBTSAurasDelay", D.AuraDelay)
 D.RankDelay = SavedSlider("RBTSRanksDelay", D.RankDelay)
-D.PerkDelay = SavedSlider("RBTSPerk1Delay", D.PerkDelay)
+D.PerkDelay1 = SavedSlider("RBTSPerk1Delay", D.PerkDelay1)
+D.PerkDelay2 = SavedSlider("RBTSPerk2Delay", D.PerkDelay2)
+D.PerkDelay3 = SavedSlider("RBTSPerk3Delay", D.PerkDelay3)
 D.BossDelay = SavedSlider("RBTSBossD", D.BossDelay)
 D.BossRange = SavedSlider("RBTSBossR", D.BossRange)
 D.EvolveDelay = SavedSlider("RBTSEvoD", D.EvolveDelay)
@@ -501,7 +505,7 @@ local tabs = {
     Extra = Dashboard.NewTab({
         Name = "Extra",
         Icon = "rbxassetid://116522046546969",
-        TabInfo = "Chests, islands and probes",
+        TabInfo = "Quests, gamepasses and islands",
         Dashboard = Night.Dashboard
     })
 }
@@ -548,7 +552,7 @@ AutoThrowing.Functions.Settings.Slider({
     Max = 2,
     Default = 0,
     Decimals = 2,
-    Flag = "RBTSTDelay",
+    Flag = "RBTSTDelay2",
     Callback = function(self, Value)
         D.ThrowDelay = tonumber(Value) or 0
     end
@@ -647,18 +651,37 @@ local function BuyModule(Name, Description, Flag, Verb, Arg, DelayKey, DelayFlag
     return Module
 end
 
-BuyModule("Auto Buy All Blades", "Buys every affordable blade and equips the best",
+local function EquipButton(Module, Text, Verb, OwnedStat, CurrentStat)
+    Module.Functions.Settings.Button({
+        Name = Text,
+        Description = "Equips the best one you own, once",
+        Flag = "RBTS" .. Verb .. "Now",
+        Callback = function()
+            local Owned = Stat(OwnedStat)
+            if Owned > 0 and Stat(CurrentStat) ~= Owned then
+                Invoke(Verb, Owned)
+            end
+        end
+    })
+end
+
+local BladesModule = BuyModule("Auto Buy All Blades", "Buys every affordable blade",
     "RBTSBlades", "BuyBlade", true, "BladeDelay", "RBTSBladesDelay")
-BuyModule("Auto Buy All Energies", "Buys every affordable energy",
+EquipButton(BladesModule, "Equip Best Blade", "EquipBlade", "Blades", "Blade")
+
+local EnergiesModule = BuyModule("Auto Buy All Energies", "Buys every affordable energy",
     "RBTSEnergies", "BuyEnergy", true, "EnergyDelay", "RBTSEnergiesDelay")
-BuyModule("Auto Buy All Auras", "Buys every affordable aura",
+EquipButton(EnergiesModule, "Equip Best Energy", "EquipEnergy", "Energys", "Energy")
+
+local AurasModule = BuyModule("Auto Buy All Auras", "Buys every affordable aura",
     "RBTSAuras", "BuyAura", true, "AuraDelay", "RBTSAurasDelay")
+EquipButton(AurasModule, "Equip Best Aura", "EquipAura", "Auras", "Aura")
 BuyModule("Auto Buy Ranks", "Buys the next rank when you can pay",
     "RBTSRanks", "BuyRank", nil, "RankDelay", "RBTSRanksDelay")
 
 for Slot = 1, 3 do
     local PerkModule = BuyModule("Auto Buy Perk " .. Slot, "Upgrades perk slot " .. Slot,
-        "RBTSPerk" .. Slot, "BuyPerk", tostring(Slot), "PerkDelay", "RBTSPerk1Delay")
+        "RBTSPerk" .. Slot, "BuyPerk", tostring(Slot), "PerkDelay" .. Slot, "RBTSPerk" .. Slot .. "Delay")
 
     PerkModule.Functions.Settings.Button({
         Name = "Buy Once",
@@ -674,7 +697,7 @@ end
 
 local BossFarm = tabs.Bosses.Functions.NewModule({
     Name = "Autofarm Bosses",
-    Description = "Throws at every live boss and fires HitBoss",
+    Description = "HitBoss at every live boss on the map",
     Icon = "rbxassetid://136782547250878",
     Flag = "RBTSBossFarm",
     Callback = function(self, Enabled)
@@ -734,8 +757,8 @@ local BossAura = tabs.Bosses.Functions.NewModule({
 })
 
 BossAura.Functions.Settings.Slider({
-    Name = "Aura Range",
-    Description = "Studs around you that get thrown at automatically",
+    Name = "Boss Aim Range",
+    Description = "Studs for Auto Throwing's Boss aim (Boss Aura itself hits every boss)",
     Min = 20,
     Max = 500,
     Default = 120,

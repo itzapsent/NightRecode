@@ -16,7 +16,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     Night/Library/Init.lua     286,304 B   UI library, plain, locally modified
     Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
-    Night/Games/4704006941.lua  30,260 B   Blade Throwing Simulator modules, plain
+    Night/Games/4704006941.lua  31,196 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
