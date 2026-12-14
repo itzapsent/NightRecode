@@ -13,11 +13,11 @@
 --   RE  ("HitBoss", bossModel)
 --
 -- The throw is RE("Throw", aimPoint, leftHand) -- the aim point is a world
--- position, the server swings the blade from the equipped tool at it, then
--- broadcasts RE("Throw", aimPoint, character, spin, gain, leftHand) back to
--- every nearby client for the visual. Auto Throwing fires the remote at a point
--- it picks (forward, mouse, or a boss) and counts the server's own broadcast as
--- proof; if a build ever ignores it, it falls back to activating the tool.
+-- position, the server swings the blade at it, then broadcasts
+-- RE("Throw", aimPoint, character, spin, gain, leftHand) back to nearby clients
+-- for the visual. Auto Throwing fires that remote at a point it picks (forward,
+-- mouse, or a boss) and counts the server's broadcast as proof. No clicks, no
+-- tool activation, no cooldown waiting on the client.
 --
 -- Boss damage is reported by the thrower's own client with RE("HitBoss",
 -- torso.Parent) the moment a blade touches a Torso under a model inside
@@ -38,25 +38,25 @@ local RE = rep:FindFirstChild("RE")
 local Data = lp:FindFirstChild("Data")
 
 local D = {
-    ThrowDelay = 0.35,
-    SellDelay = 1,
+    ThrowDelay = 0,
+    SellDelay = 0,
     SellTeleport = true,
     SellRing = "Auto",
-    BladeDelay = 1,
-    EnergyDelay = 1,
-    RankDelay = 1.5,
-    AuraDelay = 1,
-    PerkDelay = 1.5,
-    BossDelay = 0.3,
+    BladeDelay = 0,
+    EnergyDelay = 0,
+    RankDelay = 0,
+    AuraDelay = 0,
+    PerkDelay = 0,
+    BossDelay = 0,
     BossRange = 120,
-    KillDelay = 0.2,
+    KillDelay = 0,
     StayInRange = true,
     Aim = "Forward",
     Egg = "SharpEgg",
-    EggDelay = 0.5,
+    EggDelay = 0,
     EggTeleport = true,
     EggQuantity = 5,
-    ChestDelay = 3,
+    ChestDelay = 0,
     ChestTeleport = true,
     Island = "Island 1",
 }
@@ -128,21 +128,21 @@ local function SavedDropdown(Flag, Fallback)
     return Fallback
 end
 
-D.ThrowDelay = SavedSlider("RBTSThrowDelay", D.ThrowDelay)
-D.SellDelay = SavedSlider("RBTSSellDelay", D.SellDelay)
+D.ThrowDelay = SavedSlider("RBTSThrowDelay2", D.ThrowDelay)
+D.SellDelay = SavedSlider("RBTSSellDelay2", D.SellDelay)
 D.SellRing = SavedDropdown("RBTSSellRing", D.SellRing)
-D.BladeDelay = SavedSlider("RBTSBladeDelay", D.BladeDelay)
-D.EnergyDelay = SavedSlider("RBTSEnergyDelay", D.EnergyDelay)
-D.RankDelay = SavedSlider("RBTSRankDelay", D.RankDelay)
-D.AuraDelay = SavedSlider("RBTSAuraBuyDelay", D.AuraDelay)
-D.PerkDelay = SavedSlider("RBTSPerkDelay1", D.PerkDelay)
-D.BossDelay = SavedSlider("RBTSBossDelay", D.BossDelay)
-D.BossRange = SavedSlider("RBTSBossRange", D.BossRange)
-D.KillDelay = SavedSlider("RBTSKillDelay", D.KillDelay)
+D.BladeDelay = SavedSlider("RBTSBladeDelay2", D.BladeDelay)
+D.EnergyDelay = SavedSlider("RBTSEnergyDelay2", D.EnergyDelay)
+D.RankDelay = SavedSlider("RBTSRankDelay2", D.RankDelay)
+D.AuraDelay = SavedSlider("RBTSAuraBuyDelay2", D.AuraDelay)
+D.PerkDelay = SavedSlider("RBTSPerkDelay21", D.PerkDelay)
+D.BossDelay = SavedSlider("RBTSBossDelay2", D.BossDelay)
+D.BossRange = SavedSlider("RBTSBossRange2", D.BossRange)
+D.KillDelay = SavedSlider("RBTSKillDelay2", D.KillDelay)
 D.Egg = SavedDropdown("RBTSEggName", D.Egg)
-D.EggDelay = SavedSlider("RBTSEggDelay", D.EggDelay)
+D.EggDelay = SavedSlider("RBTSEggDelay2", D.EggDelay)
 D.EggQuantity = SavedSlider("RBTSEggAmount", D.EggQuantity)
-D.ChestDelay = SavedSlider("RBTSChestDelay", D.ChestDelay)
+D.ChestDelay = SavedSlider("RBTSChestDelay2", D.ChestDelay)
 D.Aim = SavedDropdown("RBTSAim", D.Aim)
 D.Island = SavedDropdown("RBTSIsland", D.Island)
 
@@ -169,7 +169,7 @@ local function StartLoop(Name, Body, Delay)
             if Ok and type(Step) == "number" then
                 Wait = Step
             end
-            task.wait(math.max(tonumber(Wait) or 0.1, 0.05))
+            task.wait(math.max(tonumber(Wait) or 0, 0))
         end
     end)
 end
@@ -230,83 +230,9 @@ if RE then
         if Who == lp.Character or (Who == nil) then
             ThrowInfo.Count = ThrowInfo.Count + 1
             ThrowInfo.Last = os.clock()
+            ThrowInfo.Method = "RE Throw"
         end
     end))
-end
-
-local function EquippedTool()
-    local Char = lp.Character
-    if not Char then
-        return nil
-    end
-
-    local Tool = Char:FindFirstChildWhichIsA("Tool")
-    if Tool then
-        return Tool
-    end
-
-    local Pack = lp:FindFirstChild("Backpack")
-    Tool = Pack and Pack:FindFirstChildWhichIsA("Tool")
-    if not Tool then
-        return nil
-    end
-
-    local Humanoid = Char:FindFirstChildWhichIsA("Humanoid")
-    if Humanoid then
-        pcall(function()
-            Humanoid:EquipTool(Tool)
-        end)
-        task.wait(0.1)
-    end
-
-    return Char:FindFirstChildWhichIsA("Tool") or Tool
-end
-
-local function TryActivate(Tool)
-    local Before = ThrowInfo.Count
-    pcall(function()
-        Tool.Enabled = true
-        Tool:Activate()
-    end)
-    task.wait(0.06)
-    if ThrowInfo.Count > Before then
-        ThrowInfo.Method = "Activate"
-        return true
-    end
-    return false
-end
-
-local function TryClick(Tool)
-    local Before = ThrowInfo.Count
-    pcall(function()
-        local Camera = ws.CurrentCamera
-        local Point = Camera and Camera.ViewportSize or Vector2.new(512, 512)
-        local VirtualUser = game:GetService("VirtualUser")
-        VirtualUser:CaptureController()
-        -- bottom left, clear of the Night window and of the game's own buttons
-        VirtualUser:ClickButton1(Vector2.new(40, math.max(Point.Y - 40, 40)))
-    end)
-    task.wait(0.06)
-    if ThrowInfo.Count > Before then
-        ThrowInfo.Method = "VirtualUser click"
-        return true
-    end
-    return false
-end
-
-local function TryNativeClick(Tool)
-    local Before = ThrowInfo.Count
-    pcall(function()
-        if mouse1click then
-            mouse1click()
-        end
-    end)
-    task.wait(0.06)
-    if ThrowInfo.Count > Before then
-        ThrowInfo.Method = "mouse1click"
-        return true
-    end
-    return false
 end
 
 local function AimPoint()
@@ -341,21 +267,8 @@ local function ThrowAt(Target)
     if not Target then
         return false
     end
-
-    local Before = ThrowInfo.Count
     Fire("Throw", Target, false)
-    task.wait(0.08)
-    if ThrowInfo.Count > Before then
-        ThrowInfo.Method = "RE Throw"
-        return true
-    end
-
-    -- a build that does not take the remote still activates the tool
-    local Tool = EquippedTool()
-    if not Tool then
-        return false
-    end
-    return TryActivate(Tool) or TryClick(Tool) or TryNativeClick(Tool)
+    return true
 end
 
 local function ThrowOnce()
@@ -437,7 +350,7 @@ local function SellOnce()
         end
         if (Root.Position - Collider.Position).Magnitude > 8 then
             Root.CFrame = CFrame.new(Collider.Position + Vector3.new(0, 4, 0))
-            task.wait(0.25)
+            task.wait()
         end
     end
 
@@ -492,7 +405,7 @@ local function StandOnBoss(Boss)
     end
     if (Root.Position - Boss.Torso.Position).Magnitude > 8 then
         Root.CFrame = CFrame.new(Boss.Torso.Position + Vector3.new(0, 4, 0))
-        task.wait(0.15)
+        task.wait()
     end
     Root.CFrame = CFrame.new(Root.Position, Boss.Torso.Position)
     return true
@@ -544,7 +457,7 @@ local function HatchOnce()
         local _, Root = Character()
         if Root and (Root.Position - Part.Position).Magnitude > 12 then
             Root.CFrame = CFrame.new(Part.Position + Vector3.new(0, 5, 0))
-            task.wait(0.2)
+            task.wait()
         end
     end
 
@@ -579,7 +492,7 @@ local function CollectOnce(Teleport)
             local _, Root = Character()
             if Root then
                 Root.CFrame = CFrame.new(Chest.Top.Position + Vector3.new(0, 5, 0))
-                task.wait(0.2)
+                task.wait()
             end
         end
         Invoke("Collect", Chest.Name)
@@ -709,11 +622,11 @@ local AutoThrowing = tabs.Autofarm.Functions.NewModule({
 AutoThrowing.Functions.Settings.Slider({
     Name = "Throw Delay",
     Description = "Seconds between throws",
-    Min = 0.1,
+    Min = 0,
     Max = 2,
-    Default = 0.35,
+    Default = 0,
     Decimals = 2,
-    Flag = "RBTSThrowDelay",
+    Flag = "RBTSThrowDelay2",
     Callback = function(self, Value)
         D.ThrowDelay = tonumber(Value) or D.ThrowDelay
     end
@@ -742,13 +655,10 @@ AutoThrowing.Functions.Settings.Button({
     Flag = "RBTSThrowTest",
     Callback = function()
         local Before = ThrowInfo.Count
-        local Tool = EquippedTool()
         ThrowOnce()
-        task.wait(0.4)
+        task.wait(0.3)
         if ThrowInfo.Count > Before then
-            Notify.Send({Description = "Throw landed with " .. tostring(ThrowInfo.Method), Duration = 6})
-        elseif not Tool then
-            Notify.Send({Description = "No throw, and no blade was found equipped or in the backpack", Duration = 8})
+            Notify.Send({Description = "Throw landed, aim " .. D.Aim, Duration = 6})
         else
             Notify.Send({Description = "No throw came back from the server", Duration = 6})
         end
@@ -785,11 +695,11 @@ local AutoSell = tabs.Autofarm.Functions.NewModule({
 AutoSell.Functions.Settings.Slider({
     Name = "Auto Sell Delay",
     Description = "Seconds between sells",
-    Min = 0.5,
+    Min = 0,
     Max = 10,
-    Default = 1,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSSellDelay",
+    Flag = "RBTSSellDelay2",
     Callback = function(self, Value)
         D.SellDelay = tonumber(Value) or D.SellDelay
     end
@@ -841,10 +751,11 @@ local function UpgradeModule(Name, Description, Flag, Verb, Arg, DelayFn)
             if Enabled then
                 StartLoop(Flag, function()
                     if Arg == nil then
-                        return Invoke(Verb)
+                        Invoke(Verb)
+                    else
+                        Invoke(Verb, Arg)
                     end
-                    return Invoke(Verb, Arg)
-                end, DelayFn or 1)
+                end, DelayFn or 0)
             else
                 StopLoop(Flag)
             end
@@ -860,11 +771,11 @@ local BuyBlades = UpgradeModule("Auto Buy All Blades", "BuyBlade(true) until the
 BuyBlades.Functions.Settings.Slider({
     Name = "Buy Delay",
     Description = "Seconds between shop calls",
-    Min = 0.5,
+    Min = 0,
     Max = 10,
-    Default = 1,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSBladeDelay",
+    Flag = "RBTSBladeDelay2",
     Callback = function(self, Value)
         D.BladeDelay = tonumber(Value) or 1
     end
@@ -878,11 +789,11 @@ local BuyEnergies = UpgradeModule("Auto Buy All Energies", "BuyEnergy(true) unti
 BuyEnergies.Functions.Settings.Slider({
     Name = "Buy Delay",
     Description = "Seconds between shop calls",
-    Min = 0.5,
+    Min = 0,
     Max = 10,
-    Default = 1,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSEnergyDelay",
+    Flag = "RBTSEnergyDelay2",
     Callback = function(self, Value)
         D.EnergyDelay = tonumber(Value) or 1
     end
@@ -896,11 +807,11 @@ local BuyRanks = UpgradeModule("Auto Buy Ranks", "Buys the next rank whenever yo
 BuyRanks.Functions.Settings.Slider({
     Name = "Buy Delay",
     Description = "Seconds between rank ups",
-    Min = 1,
+    Min = 0,
     Max = 15,
-    Default = 1.5,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSRankDelay",
+    Flag = "RBTSRankDelay2",
     Callback = function(self, Value)
         D.RankDelay = tonumber(Value) or 1.5
     end
@@ -914,18 +825,18 @@ local BuyAuras = UpgradeModule("Auto Buy All Auras", "BuyAura(true), paid in sou
 BuyAuras.Functions.Settings.Slider({
     Name = "Buy Delay",
     Description = "Seconds between aura buys",
-    Min = 0.5,
+    Min = 0,
     Max = 10,
-    Default = 1,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSAuraBuyDelay",
+    Flag = "RBTSAuraBuyDelay2",
     Callback = function(self, Value)
         D.AuraDelay = tonumber(Value) or 1
     end
 })
 
 local BuyJump = UpgradeModule("Auto Buy Jump Power", "BuyJump over and over",
-    "RBTSBuyJump", "BuyJump", nil, 2)
+    "RBTSBuyJump", "BuyJump", nil, 0)
 
 local function PerkModule(Slot)
     local Module = UpgradeModule("Auto Buy Perk " .. Slot,
@@ -937,13 +848,13 @@ local function PerkModule(Slot)
     Module.Functions.Settings.Slider({
         Name = "Buy Delay",
         Description = "Seconds between perk buys",
-        Min = 1,
+        Min = 0,
         Max = 15,
-        Default = 1.5,
+        Default = 0,
         Decimals = 1,
-        Flag = "RBTSPerkDelay" .. Slot,
+        Flag = "RBTSPerkDelay2" .. Slot,
         Callback = function(self, Value)
-            D.PerkDelay = tonumber(Value) or 1.5
+            D.PerkDelay = tonumber(Value) or 0
         end
     })
     return Module
@@ -982,11 +893,11 @@ local BossFarm = tabs.Bosses.Functions.NewModule({
 BossFarm.Functions.Settings.Slider({
     Name = "Attack Delay",
     Description = "Seconds between throws at the boss",
-    Min = 0.1,
+    Min = 0,
     Max = 2,
-    Default = 0.3,
+    Default = 0,
     Decimals = 2,
-    Flag = "RBTSBossDelay",
+    Flag = "RBTSBossDelay2",
     Callback = function(self, Value)
         D.BossDelay = tonumber(Value) or D.BossDelay
     end
@@ -1005,7 +916,6 @@ local BossAura = tabs.Bosses.Functions.NewModule({
                     Fire("HitBoss", Boss.Model)
                     Done = Done + 1
                 end
-                return Done
             end, function()
                 return D.BossDelay
             end)
@@ -1021,7 +931,7 @@ BossAura.Functions.Settings.Slider({
     Min = 20,
     Max = 500,
     Default = 120,
-    Flag = "RBTSBossRange",
+    Flag = "RBTSBossRange2",
     Callback = function(self, Value)
         D.BossRange = tonumber(Value) or D.BossRange
     end
@@ -1113,7 +1023,7 @@ local EvolvePets = tabs.Pets.Functions.NewModule({
         if Enabled then
             StartLoop("EvolveAll", function()
                 Invoke("EvolveAll")
-            end, 2)
+            end, 0)
         else
             StopLoop("EvolveAll")
         end
@@ -1151,7 +1061,7 @@ local EquipBest = tabs.Pets.Functions.NewModule({
         if Enabled then
             StartLoop("EquipBest", function()
                 Invoke("EquipBest")
-            end, 5)
+            end, 0)
         else
             StopLoop("EquipBest")
         end
@@ -1216,11 +1126,11 @@ Hatch.Functions.Settings.Dropdown({
 Hatch.Functions.Settings.Slider({
     Name = "Hatch Delay",
     Description = "Seconds between buys, the server can ask for longer",
-    Min = 0.2,
+    Min = 0,
     Max = 10,
-    Default = 0.5,
+    Default = 0,
     Decimals = 2,
-    Flag = "RBTSEggDelay",
+    Flag = "RBTSEggDelay2",
     Callback = function(self, Value)
         D.EggDelay = tonumber(Value) or D.EggDelay
     end
@@ -1286,7 +1196,7 @@ local ChestsModule = tabs.Extra.Functions.NewModule({
     Callback = function(self, Enabled)
         if Enabled then
             StartLoop("Chests", function()
-                return CollectOnce(D.ChestTeleport)
+                CollectOnce(D.ChestTeleport)
             end, function()
                 return D.ChestDelay
             end)
@@ -1299,11 +1209,11 @@ local ChestsModule = tabs.Extra.Functions.NewModule({
 ChestsModule.Functions.Settings.Slider({
     Name = "Collect Delay",
     Description = "Seconds between sweeps",
-    Min = 1,
+    Min = 0,
     Max = 15,
-    Default = 3,
+    Default = 0,
     Decimals = 1,
-    Flag = "RBTSChestDelay",
+    Flag = "RBTSChestDelay2",
     Callback = function(self, Value)
         D.ChestDelay = tonumber(Value) or D.ChestDelay
     end
@@ -1367,7 +1277,7 @@ local UnlockIslands = tabs.Extra.Functions.NewModule({
                     if Index then
                         Fire("UnlockWorld", Index)
                         Sent = Sent + 1
-                        task.wait(0.2)
+                        task.wait()
                     end
                 end
             end
