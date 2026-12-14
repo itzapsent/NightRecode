@@ -40,7 +40,6 @@ local Data = lp:FindFirstChild("Data")
 local D = {
     ThrowDelay = 0,
     SellDelay = 0,
-    SellTeleport = true,
     SellRing = "Auto",
     BladeDelay = 0,
     EnergyDelay = 0,
@@ -54,7 +53,7 @@ local D = {
     Aim = "Forward",
     Egg = "SharpEgg",
     EggDelay = 0,
-    EggTeleport = true,
+    EggTeleport = false,
     EggQuantity = 5,
     ChestDelay = 0,
     ChestTeleport = true,
@@ -339,21 +338,22 @@ local function SellOnce()
             break
         end
     end
+
+    -- Auto falls back to the highest ring the game has, then to 27Sell, so the
+    -- loop still sells when the ring folder has not replicated in yet
+    if not Collider then
+        local Ignore = ws:FindFirstChild("Ignore")
+        local Rings = Ignore and Ignore:FindFirstChild("Rings")
+        local Top = tonumber(string.match(D.SellRing, "%d+")) or 27
+        local Ring = Rings and (Rings:FindFirstChild(tostring(Top) .. "Sell") or Rings:FindFirstChild("27Sell"))
+        Collider = Ring and RingCollider(Ring)
+    end
+
     if not Collider then
         return false
     end
 
-    if D.SellTeleport then
-        local Char, Root = Character()
-        if not Char then
-            return false
-        end
-        if (Root.Position - Collider.Position).Magnitude > 8 then
-            Root.CFrame = CFrame.new(Collider.Position + Vector3.new(0, 4, 0))
-            task.wait()
-        end
-    end
-
+    -- the server sells from the collider you hand it, so no walking there
     return Invoke("SellPower", Collider)
 end
 
@@ -418,19 +418,40 @@ local EggFallback = {
     "FrozenEgg", "CyberEgg", "CandyEgg", "SharpEgg", "ElectricEgg",
     "RadioactiveEgg", "BlossomEgg", "PlasmaEgg", "DemonEgg", "MonochromeEgg",
     "AngelicEgg", "CrystalEgg", "AncientEgg", "GlitchEgg", "SteampunkEgg",
-    "SuperEgg", "SpookyEgg", "AbstractEgg", "FutureEgg", "SpaceEgg", "IceEgg",
+    "ToxicPotion", "SuperEgg", "SpookyEgg", "AbstractEgg", "FutureEgg",
+    "SpaceEgg", "MoneyBag",
 }
+
+-- ReplicatedStorage.Eggs is the game's own catalog and is fully replicated, so
+-- every egg is here from the first frame. workspace.Eggs only streams in the few
+-- islands you are near, which is why the menu used to show three.
+local function EggCatalog()
+    for _, Folder in {rep:FindFirstChild("Eggs"), ws:FindFirstChild("Eggs")} do
+        if Folder then
+            local Count = 0
+            for _, Egg in Folder:GetChildren() do
+                if Egg:FindFirstChild("Cost") or Egg:FindFirstChild("Egg") then
+                    Count = Count + 1
+                end
+            end
+            if Count > 0 then
+                return Folder
+            end
+        end
+    end
+    return nil
+end
 
 local function EggFolder()
     return ws:FindFirstChild("Eggs")
 end
 
 local function EggNames()
-    local Folder = EggFolder()
     local Seen, List = {}, {}
-    if Folder then
-        for _, Egg in Folder:GetChildren() do
-            if Egg:FindFirstChild("Egg") and not Seen[Egg.Name] then
+    local Catalog = EggCatalog()
+    if Catalog then
+        for _, Egg in Catalog:GetChildren() do
+            if not Seen[Egg.Name] then
                 Seen[Egg.Name] = true
                 table.insert(List, Egg.Name)
             end
@@ -438,10 +459,12 @@ local function EggNames()
     end
     if #List == 0 then
         for _, Name in EggFallback do
-            table.insert(List, Name)
+            if not Seen[Name] then
+                Seen[Name] = true
+                table.insert(List, Name)
+            end
         end
     end
-    table.sort(List)
     return List
 end
 
@@ -719,16 +742,6 @@ AutoSell.Functions.Settings.Dropdown({
         if type(Value) == "string" then
             D.SellRing = Value
         end
-    end
-})
-
-AutoSell.Functions.Settings.MiniToggle({
-    Name = "Teleport To Ring",
-    Description = "Steps onto the ring before selling",
-    Default = true,
-    Flag = "RBTSSellTP",
-    Callback = function(self, Enabled)
-        D.SellTeleport = Enabled
     end
 })
 
@@ -1151,7 +1164,7 @@ Hatch.Functions.Settings.Slider({
 Hatch.Functions.Settings.MiniToggle({
     Name = "Teleport To Egg",
     Description = "Stand on the egg before buying",
-    Default = true,
+    Default = false,
     Flag = "RBTSEggTP",
     Callback = function(self, Enabled)
         D.EggTeleport = Enabled
@@ -1355,7 +1368,7 @@ local Diagnostics = tabs.Extra.Functions.NewModule({
         Notify.Send({Description = "Tools: " .. (#Tools > 0 and table.concat(Tools, ", ") or "none"), Duration = 14})
         task.wait(0.4)
         Notify.Send({
-            Description = "RF=" .. tostring(RF ~= nil) .. " RE=" .. tostring(RE ~= nil) .. " Data=" .. tostring(Data ~= nil) .. " bosses=" .. #BossList() .. " rings=" .. #SellRings() .. " throws=" .. ThrowInfo.Count,
+            Description = "RF=" .. tostring(RF ~= nil) .. " RE=" .. tostring(RE ~= nil) .. " Data=" .. tostring(Data ~= nil) .. " bosses=" .. #BossList() .. " rings=" .. #SellRings() .. " eggs=" .. #EggNames() .. " throws=" .. ThrowInfo.Count,
             Duration = 14
         })
     end
