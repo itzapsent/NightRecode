@@ -2331,11 +2331,16 @@ do
 
             local PingText = "-"
             pcall(function()
-                local Item = StatsService.Network.ServerStatsItem["Data Ping"]
-                if Item then
-                    PingText = tostring(math.floor(Item.Value + 0.5)) .. " ms"
-                end
+                PingText = tostring(math.floor(Player:GetNetworkPing() * 1000 + 0.5)) .. " ms"
             end)
+            if PingText == "-" then
+                pcall(function()
+                    local Item = StatsService.Network.ServerStatsItem["Data Ping"]
+                    if Item then
+                        PingText = tostring(math.floor(Item.Value + 0.5)) .. " ms"
+                    end
+                end)
+            end
             PingValue.Text = PingText
             PlayersValue.Text = tostring(#PlayersService:GetPlayers())
 
@@ -2371,7 +2376,7 @@ do
         ExecMeta.Position = UDim2.new(1, 0, 0, 2)
         ExecMeta.Size = UDim2.fromOffset(170, 20)
         ExecMeta.FontFace = FontFace(Enum.FontWeight.Regular)
-        ExecMeta.Text = "Last 12 months"
+        ExecMeta.Text = "This year"
         ExecMeta.TextColor3 = Color3.fromRGB(255, 255, 255)
         ExecMeta.TextSize = 13
         ExecMeta.TextTransparency = 0.45
@@ -2457,6 +2462,12 @@ do
             return os.time({year = Date.year, month = Date.month, day = Date.day + Days, hour = 12, min = 0, sec = 0})
         end
 
+        local function YearTitle()
+            local Jan1 = os.time({year = tonumber(os.date("%Y")) or 2026, month = 1, day = 1, hour = 12, min = 0, sec = 0})
+            local DaysBack = math.floor((DayShift(os.time(), 0) - Jan1) / 86400 + 0.5)
+            return Assets.Stats.Format(Assets.Stats.Year(DaysBack)) .. " executions this year"
+        end
+
         local function BuildGrid()
             for _, Cell in GridCells do
                 Cell:Destroy()
@@ -2469,19 +2480,25 @@ do
             end
 
             local Data = Assets.Stats.Init()
-            ExecTitle.Text = Assets.Stats.Format(Assets.Stats.Year(364)) .. " executions in the last year"
+            ExecTitle.Text = YearTitle()
             Executions.Text = "Executions: " .. Assets.Stats.Format(Data.Executions or 0)
 
             local Now = os.time()
-            local Weekday = tonumber(os.date("%w", Now)) or 0
             local TodayKey = Assets.Stats.Key(Now)
             local TodayNoon = DayShift(Now, 0)
-            local Cols = 53
-            local Rows = 7
+            local YearNow = tonumber(os.date("%Y", Now)) or 2026
 
-            -- start on the Sunday 52 weeks back, end on Saturday of this week, so
-            -- today always sits in the last column at its real weekday row
-            local Start = DayShift(Now, -(Weekday + (Cols - 1) * Rows))
+            -- calendar-year grid: first Sunday of January through the week
+            -- containing December 31. December sits whole at the end instead of
+            -- being sliced between last December (start) and this December (end).
+            local Jan1 = os.time({year = YearNow, month = 1, day = 1, hour = 12, min = 0, sec = 0})
+            local Jan1Weekday = tonumber(os.date("%w", Jan1)) or 0
+            local Start = DayShift(Jan1, (7 - Jan1Weekday) % 7)
+            local Dec31 = os.time({year = YearNow, month = 12, day = 31, hour = 12, min = 0, sec = 0})
+            local Dec31Weekday = tonumber(os.date("%w", Dec31)) or 0
+            local EndSunday = DayShift(Dec31, -Dec31Weekday)
+            local Cols = math.floor((EndSunday - Start) / (7 * 86400) + 0.5) + 1
+            local Rows = 7
 
             local LabelWidth = 30
             local Gap = 4
@@ -2501,13 +2518,13 @@ do
             Grid.Size = UDim2.new(1, 0, 0, GridHeight)
             ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 58)
 
-            local LastMonth = os.date("%b", Start)
+            local LastMonth = nil
             local LastLabelX = -1000
             for Col = 0, Cols - 1 do
                 local WeekStart = DayShift(Start, Col * Rows)
                 if WeekStart <= Now then
                     local MonthText = os.date("%b", WeekStart)
-                    if Col > 0 and MonthText ~= LastMonth and (LabelWidth + Col * Step) - LastLabelX >= 40 then
+                    if MonthText ~= LastMonth and (LabelWidth + Col * Step) - LastLabelX >= 40 then
                         LastMonth = MonthText
                         LastLabelX = LabelWidth + Col * Step
                         local Label = Instance.new("TextLabel", Grid)
@@ -2587,7 +2604,7 @@ do
                 BuildGrid()
             else
                 local Data = Assets.Stats.Init()
-                ExecTitle.Text = Assets.Stats.Format(Assets.Stats.Year(364)) .. " executions in the last year"
+                ExecTitle.Text = YearTitle()
                 Executions.Text = "Executions: " .. Assets.Stats.Format(Data.Executions or 0)
             end
         end
