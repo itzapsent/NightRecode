@@ -243,7 +243,7 @@ do
             return Assets.Stats.Data
         end
 
-        local Data = {Days = {}, Executions = 0, Since = os.time(), Version = 2}
+        local Data = {Days = {}, Executions = 0, PlaySeconds = 0, Since = os.time(), Version = 2}
         local ok, Loaded = pcall(function()
             return Assets.Config.Load("Stats")
         end)
@@ -255,6 +255,7 @@ do
                 Data.Days = Loaded.Days
             end
             Data.Executions = tonumber(Loaded.Executions) or 0
+            Data.PlaySeconds = tonumber(Loaded.PlaySeconds) or 0
             Data.Since = tonumber(Loaded.Since) or Data.Since
         end
 
@@ -2182,8 +2183,174 @@ do
         table.insert(Night.Connections, welcomecon)
         table.insert(tab.Connections, welcomecon)
 
+        ---------- session card ----------
+        local SessionCard = NewCard(2, 150)
+
+        local SessionTitle = Instance.new("TextLabel", SessionCard)
+        SessionTitle.BackgroundTransparency = 1
+        SessionTitle.Position = UDim2.fromOffset(0, 0)
+        SessionTitle.Size = UDim2.new(1, -220, 0, 24)
+        SessionTitle.FontFace = FontFace(Enum.FontWeight.SemiBold)
+        SessionTitle.Text = "This session"
+        SessionTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+        SessionTitle.TextSize = 16
+        SessionTitle.TextTransparency = 0.05
+        SessionTitle.TextXAlignment = Enum.TextXAlignment.Left
+        SessionTitle.ZIndex = 4
+
+        local SessionMeta = Instance.new("TextLabel", SessionCard)
+        SessionMeta.AnchorPoint = Vector2.new(1, 0)
+        SessionMeta.BackgroundTransparency = 1
+        SessionMeta.Position = UDim2.new(1, 0, 0, 2)
+        SessionMeta.Size = UDim2.fromOffset(210, 20)
+        SessionMeta.FontFace = FontFace(Enum.FontWeight.Regular)
+        SessionMeta.Text = ""
+        SessionMeta.TextColor3 = Color3.fromRGB(255, 255, 255)
+        SessionMeta.TextSize = 13
+        SessionMeta.TextTransparency = 0.45
+        SessionMeta.TextXAlignment = Enum.TextXAlignment.Right
+        SessionMeta.ZIndex = 4
+
+        local Tiles = Instance.new("Frame", SessionCard)
+        Tiles.BackgroundTransparency = 1
+        Tiles.Position = UDim2.fromOffset(0, 32)
+        Tiles.Size = UDim2.new(1, 0, 0, 78)
+        Tiles.ZIndex = 4
+
+        local TileGrid = Instance.new("UIGridLayout", Tiles)
+        TileGrid.CellSize = UDim2.new(1 / 3, -6, 0.5, -4)
+        TileGrid.CellPadding = UDim2.fromOffset(8, 8)
+        TileGrid.SortOrder = Enum.SortOrder.LayoutOrder
+
+        local function NewTile(Order, Caption)
+            local Tile = Instance.new("Frame", Tiles)
+            Tile.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            Tile.BackgroundTransparency = 0.96
+            Tile.BorderSizePixel = 0
+            Tile.LayoutOrder = Order
+            Tile.ZIndex = 4
+            Instance.new("UICorner", Tile).CornerRadius = UDim.new(0, 10)
+
+            local Cap = Instance.new("TextLabel", Tile)
+            Cap.BackgroundTransparency = 1
+            Cap.Position = UDim2.fromOffset(12, 3)
+            Cap.Size = UDim2.new(1, -12, 0, 12)
+            Cap.FontFace = FontFace(Enum.FontWeight.Medium)
+            Cap.Text = Caption
+            Cap.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Cap.TextSize = 11
+            Cap.TextTransparency = 0.5
+            Cap.TextXAlignment = Enum.TextXAlignment.Left
+            Cap.ZIndex = 5
+
+            local Val = Instance.new("TextLabel", Tile)
+            Val.BackgroundTransparency = 1
+            Val.Position = UDim2.fromOffset(12, 14)
+            Val.Size = UDim2.new(1, -12, 0, 20)
+            Val.FontFace = FontFace(Enum.FontWeight.SemiBold)
+            Val.Text = "-"
+            Val.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Val.TextSize = 18
+            Val.TextTransparency = 0.05
+            Val.TextXAlignment = Enum.TextXAlignment.Left
+            Val.ZIndex = 5
+            return Val
+        end
+
+        local SessionValue = NewTile(1, "SESSION")
+        local PlaytimeValue = NewTile(2, "TOTAL PLAYTIME")
+        local FpsValue = NewTile(3, "FPS")
+        local PingValue = NewTile(4, "PING")
+        local PlayersValue = NewTile(5, "PLAYERS")
+        local UptimeValue = NewTile(6, "SERVER UPTIME")
+
+        local PlayersService = game:GetService("Players")
+        local WorkspaceService = game:GetService("Workspace")
+        local RunService2 = game:GetService("RunService")
+        local StatsService = game:GetService("Stats")
+
+        local function FormatHMS(Seconds)
+            Seconds = math.max(math.floor(Seconds or 0), 0)
+            local H = math.floor(Seconds / 3600)
+            local M = math.floor(Seconds % 3600 / 60)
+            local S = Seconds % 60
+            return string.format("%d:%02d:%02d", H, M, S)
+        end
+
+        local function FormatSpan(Seconds)
+            Seconds = math.max(math.floor(Seconds or 0), 0)
+            if Seconds >= 3600 then
+                return string.format("%dh %dm", math.floor(Seconds / 3600), math.floor(Seconds % 3600 / 60))
+            elseif Seconds >= 60 then
+                return string.format("%dm %ds", math.floor(Seconds / 60), Seconds % 60)
+            end
+            return tostring(Seconds) .. "s"
+        end
+
+        local SessionSeconds = 0
+        local WholeSeconds = 0
+        local SaveCounter = 0
+        local LabelAccum = 1
+        local Fps = 60
+        local LastTickClock = os.clock()
+
+        local tickcon = RunService2.Heartbeat:Connect(function(Delta)
+            local NowClock = os.clock()
+            local Dt = NowClock - LastTickClock
+            LastTickClock = NowClock
+            if Dt <= 0 or Dt >= 1 then
+                return
+            end
+
+            Fps = Fps + ((1 / Dt) - Fps) * 0.05
+            SessionSeconds = SessionSeconds + Dt
+
+            local Whole = math.floor(SessionSeconds)
+            if Whole > WholeSeconds then
+                local StatsData = Assets.Stats.Init()
+                StatsData.PlaySeconds = (tonumber(StatsData.PlaySeconds) or 0) + (Whole - WholeSeconds)
+                Assets.Stats.Dirty = true
+                WholeSeconds = Whole
+                SaveCounter = SaveCounter + 1
+                if SaveCounter >= 30 then
+                    SaveCounter = 0
+                    Assets.Stats.Save()
+                end
+            end
+
+            LabelAccum = LabelAccum + Dt
+            if LabelAccum < 0.5 then
+                return
+            end
+            LabelAccum = 0
+
+            local StatsData = Assets.Stats.Init()
+            SessionValue.Text = FormatHMS(SessionSeconds)
+            PlaytimeValue.Text = FormatSpan(StatsData.PlaySeconds)
+            FpsValue.Text = tostring(math.floor(Fps + 0.5))
+
+            local PingText = "-"
+            pcall(function()
+                local Item = StatsService.Network.ServerStatsItem["Data Ping"]
+                if Item then
+                    PingText = tostring(math.floor(Item.Value + 0.5)) .. " ms"
+                end
+            end)
+            PingValue.Text = PingText
+            PlayersValue.Text = tostring(#PlayersService:GetPlayers())
+
+            local Uptime = 0
+            pcall(function()
+                Uptime = WorkspaceService:GetServerTimeNow()
+            end)
+            UptimeValue.Text = FormatSpan(Uptime)
+            SessionMeta.Text = os.date("%a, %b %d  %H:%M")
+        end)
+        table.insert(Night.Connections, tickcon)
+        table.insert(tab.Connections, tickcon)
+
         ---------- executions card ----------
-        local ExecCard = NewCard(2, 240)
+        local ExecCard = NewCard(3, 240)
         ExecCard.ClipsDescendants = false
 
         local ExecTitle = Instance.new("TextLabel", ExecCard)
@@ -2246,8 +2413,8 @@ do
         LegendList.VerticalAlignment = Enum.VerticalAlignment.Center
 
         local LevelColors = {
-            Color3.fromRGB(30, 34, 40),
-            Color3.fromRGB(14, 68, 41),
+            Color3.fromRGB(42, 48, 60),
+            Color3.fromRGB(18, 84, 50),
             Color3.fromRGB(0, 109, 50),
             Color3.fromRGB(38, 166, 65),
             Color3.fromRGB(57, 211, 83),
@@ -2305,6 +2472,7 @@ do
 
             local Now = os.time()
             local Weekday = tonumber(os.date("%w", Now)) or 0
+            local TodayKey = Assets.Stats.Key(Now)
             local Cols = 53
             local Rows = 7
 
@@ -2313,30 +2481,32 @@ do
             local Start = DayShift(Now, -(Weekday + (Cols - 1) * Rows))
 
             local LabelWidth = 30
-            local Gap = 3
+            local Gap = 4
             local Cell = math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols)
-            if Cell < 6 then
+            if Cell < 9 then
+                Gap = 3
+                Cell = math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols)
+            end
+            if Cell < 9 then
                 Gap = 2
                 Cell = math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols)
             end
-            if Cell < 4 then
-                Gap = 1
-                Cell = math.max(math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols), 3)
-            end
-            Cell = math.clamp(Cell, 3, 14)
+            Cell = math.clamp(Cell, 6, 24)
             local Step = Cell + Gap
 
-            local GridHeight = 18 + (Rows * Cell) + ((Rows - 1) * Gap)
+            local GridHeight = 18 + (Rows * Cell) + ((Rows - 1) * Gap) + 2
             Grid.Size = UDim2.new(1, 0, 0, GridHeight)
             ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 40)
 
             local LastMonth = nil
+            local LastLabelX = -1000
             for Col = 0, Cols - 1 do
                 local WeekStart = DayShift(Start, Col * Rows)
                 if WeekStart <= Now then
                     local MonthText = os.date("%b", WeekStart)
-                    if MonthText ~= LastMonth then
+                    if MonthText ~= LastMonth and (LabelWidth + Col * Step) - LastLabelX >= 30 then
                         LastMonth = MonthText
+                        LastLabelX = LabelWidth + Col * Step
                         local Label = Instance.new("TextLabel", Grid)
                         Label.BackgroundTransparency = 1
                         Label.Position = UDim2.fromOffset(math.min(LabelWidth + Col * Step, Width - 28), 0)
@@ -2357,7 +2527,7 @@ do
             for _, Entry in DayLabels do
                 local Label = Instance.new("TextLabel", Grid)
                 Label.BackgroundTransparency = 1
-                Label.Position = UDim2.fromOffset(0, 18 + Entry[1] * Step - 2)
+                Label.Position = UDim2.fromOffset(0, 18 + Entry[1] * Step + math.floor((Cell - 12) / 2))
                 Label.Size = UDim2.fromOffset(26, 12)
                 Label.FontFace = FontFace(Enum.FontWeight.Regular)
                 Label.Text = Entry[2]
@@ -2395,6 +2565,12 @@ do
                 Square.Size = UDim2.fromOffset(Cell, Cell)
                 Square.ZIndex = 4
                 Instance.new("UICorner", Square).CornerRadius = UDim.new(0, math.max(math.floor(Cell / 5), 1))
+                if Assets.Stats.Key(Time) == TodayKey then
+                    local TodayStroke = Instance.new("UIStroke", Square)
+                    TodayStroke.Color = Color3.fromRGB(255, 255, 255)
+                    TodayStroke.Transparency = 0.3
+                    TodayStroke.Thickness = 1
+                end
                 table.insert(GridCells, Square)
             end
         end
@@ -2432,6 +2608,121 @@ do
                 BuiltWidth = Grid.AbsoluteSize.X
                 BuildGrid()
             end
+        end)
+
+        ---------- quick actions card ----------
+        local ActionsCard = NewCard(4, 108)
+
+        local ActionsTitle = Instance.new("TextLabel", ActionsCard)
+        ActionsTitle.BackgroundTransparency = 1
+        ActionsTitle.Position = UDim2.fromOffset(0, 0)
+        ActionsTitle.Size = UDim2.new(1, 0, 0, 24)
+        ActionsTitle.FontFace = FontFace(Enum.FontWeight.SemiBold)
+        ActionsTitle.Text = "Quick actions"
+        ActionsTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+        ActionsTitle.TextSize = 16
+        ActionsTitle.TextTransparency = 0.05
+        ActionsTitle.TextXAlignment = Enum.TextXAlignment.Left
+        ActionsTitle.ZIndex = 4
+
+        local TeleportService = game:GetService("TeleportService")
+        local HttpService = game:GetService("HttpService")
+
+        local function NotifyHome(Text)
+            pcall(function()
+                Assets.Notifications.Send({Description = Text, Duration = 4})
+            end)
+        end
+
+        local function ServerHop()
+            NotifyHome("Finding another server...")
+            local Chosen = nil
+            pcall(function()
+                local Url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
+                local Decoded = HttpService:JSONDecode(game:HttpGet(Url))
+                local Options = {}
+                if Decoded and Decoded.data then
+                    for _, Server in Decoded.data do
+                        if Server.id ~= game.JobId and (Server.playing or 0) < (Server.maxPlayers or 0) then
+                            table.insert(Options, Server.id)
+                        end
+                    end
+                end
+                if #Options > 0 then
+                    Chosen = Options[math.random(1, #Options)]
+                end
+            end)
+            pcall(function()
+                if Chosen then
+                    TeleportService:TeleportToPlaceInstance(game.PlaceId, Chosen, LocalPlayer)
+                else
+                    TeleportService:Teleport(game.PlaceId, LocalPlayer)
+                end
+            end)
+            NotifyHome("Hopping servers...")
+        end
+
+        local ButtonRow = Instance.new("Frame", ActionsCard)
+        ButtonRow.BackgroundTransparency = 1
+        ButtonRow.Position = UDim2.fromOffset(0, 32)
+        ButtonRow.Size = UDim2.new(1, 0, 0, 44)
+        ButtonRow.ZIndex = 4
+
+        local ButtonList = Instance.new("UIListLayout", ButtonRow)
+        ButtonList.FillDirection = Enum.FillDirection.Horizontal
+        ButtonList.SortOrder = Enum.SortOrder.LayoutOrder
+        ButtonList.Padding = UDim.new(0, 10)
+
+        local function NewActionButton(Order, Text)
+            local Button = Instance.new("TextButton", ButtonRow)
+            Button.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            Button.BackgroundTransparency = 0.94
+            Button.BorderSizePixel = 0
+            Button.AutoButtonColor = false
+            Button.LayoutOrder = Order
+            Button.Size = UDim2.new(1 / 3, -7, 1, 0)
+            Button.FontFace = FontFace(Enum.FontWeight.SemiBold)
+            Button.Text = Text
+            Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Button.TextSize = 14
+            Button.TextTransparency = 0.1
+            Button.ZIndex = 5
+            Instance.new("UICorner", Button).CornerRadius = UDim.new(0, 10)
+
+            local Stroke = Instance.new("UIStroke", Button)
+            Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            Stroke.Color = Color3.fromRGB(255, 255, 255)
+            Stroke.Transparency = 0.9
+
+            Button.MouseEnter:Connect(function()
+                Button.BackgroundTransparency = 0.88
+            end)
+            Button.MouseLeave:Connect(function()
+                Button.BackgroundTransparency = 0.94
+            end)
+            return Button
+        end
+
+        local HopButton = NewActionButton(1, "Server Hop")
+        HopButton.MouseButton1Click:Connect(function()
+            task.spawn(ServerHop)
+        end)
+
+        local RejoinButton = NewActionButton(2, "Rejoin")
+        RejoinButton.MouseButton1Click:Connect(function()
+            NotifyHome("Rejoining...")
+            pcall(function()
+                TeleportService:Teleport(game.PlaceId, LocalPlayer)
+            end)
+        end)
+
+        local CopyButton = NewActionButton(3, "Copy Loadstring")
+        CopyButton.MouseButton1Click:Connect(function()
+            local Text = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/itzapsent/NightRecode/refs/heads/main/Night/Loader.luau"))()'
+            local Ok = pcall(function()
+                setclipboard(Text)
+            end)
+            NotifyHome(Ok and "Loadstring copied" or "Clipboard unavailable")
         end)
     end
 
