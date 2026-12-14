@@ -3281,7 +3281,7 @@ do
             end
 
             local function FadeOutHide(Obj, Props)
-                local Tween = TweenService:Create(Obj, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), Props)
+                local Tween = TweenService:Create(Obj, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), Props)
                 Tween.Completed:Connect(function(State)
                     if State == Enum.PlaybackState.Completed then
                         Obj.Visible = false
@@ -3332,11 +3332,11 @@ do
                         if Night.Config.UI.Anim ~= false then
                             Main.BackgroundTransparency = 1
                             if Stroke then Stroke.Transparency = 1 end
-                            task.delay(Index * 0.03, function()
+                            task.delay(Index * 0.015, function()
                                 if not ModuleData.Data.SettingsOpen then return end
-                                TweenService:Create(Main, TweenInfo.new(0.25), {BackgroundTransparency = 0.8}):Play()
+                                TweenService:Create(Main, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.8}):Play()
                                 if Stroke then
-                                    TweenService:Create(Stroke, TweenInfo.new(0.25), {Transparency = 0.95}):Play()
+                                    TweenService:Create(Stroke, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 0.95}):Play()
                                 end
                             end)
                         else
@@ -3364,14 +3364,14 @@ do
                 -- readable even on a module with a single short setting
                 if Night.Config.UI.Anim ~= false then
                     ModuleSettings.Position = UDim2.fromOffset(0, -10)
-                    TweenService:Create(ModuleSettings, TweenInfo.new(0.32, Enum.EasingStyle.Exponential), {Position = UDim2.fromOffset(0, 0)}):Play()
+                    TweenService:Create(ModuleSettings, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, 0)}):Play()
                 else
                     ModuleSettings.Position = UDim2.fromOffset(0, 0)
                 end
 
                 local Target = UDim2.new(1, 0, 0, MeasureSettings())
                 if Night.Config.UI.Anim ~= false then
-                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.32, Enum.EasingStyle.Exponential), {Size = Target})
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and ModuleData.Data.SettingsOpen then
                             SettingsClip.AutomaticSize = Enum.AutomaticSize.Y
@@ -3399,10 +3399,10 @@ do
                     for i, v in ModuleData.Settings do
                         local Main = v.Objects and v.Objects.MainInstance
                         if Main and Main.Visible then
-                            TweenService:Create(Main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1}):Play()
+                            TweenService:Create(Main, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1}):Play()
                             local Stroke = Main:FindFirstChildOfClass("UIStroke")
                             if Stroke then
-                                TweenService:Create(Stroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
+                                TweenService:Create(Stroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
                             end
                         end
                     end
@@ -3438,14 +3438,13 @@ do
                 if db then return end
                 db = true
                 if ModuleData.Data.SettingsOpen then
-                    ModuleData.Functions.SetSettingsOpen(false)
                     DropOpen = false
+                    ModuleData.Functions.SetSettingsOpen(false)
                     FadeOutHide(DescriptionText, {TextTransparency = 1})
                     FadeOutHide(SettingsButton, {TextTransparency = 1, BackgroundTransparency = 1})
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
                     end
-                    ApplyHeaderSize(false)
                     db = false
                     return
                 end
