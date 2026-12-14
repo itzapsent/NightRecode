@@ -58,7 +58,6 @@ local D = {
     EquipDelay = 0,
     Egg = "SharpEgg",
     HatchDelay = 0,
-    HatchAmount = 5,
     ChestDelay = 0,
 }
 
@@ -101,7 +100,6 @@ D.EvolveDelay = SavedSlider("RBTSEvoD", D.EvolveDelay)
 D.EquipDelay = SavedSlider("RBTSEquipD", D.EquipDelay)
 D.Egg = SavedDropdown("RBTSEggPick", D.Egg)
 D.HatchDelay = SavedSlider("RBTSHatchD", D.HatchDelay)
-D.HatchAmount = SavedSlider("RBTSHatchN", D.HatchAmount)
 D.ChestDelay = SavedSlider("RBTSChestD", D.ChestDelay)
 
 ---------- robux prompts ----------
@@ -280,6 +278,43 @@ local function ThrowAt(Target)
     end
 end
 
+local function HasTool()
+    local Char = lp.Character
+    return Char ~= nil and Char:FindFirstChildWhichIsA("Tool") ~= nil
+end
+
+local WarnedNoTool = false
+
+-- The server answers a throw with the Throw broadcast, and the game's own client
+-- builds the blade, the gain billboard and the trail from that broadcast. Firing
+-- again before it arrives made the blade tool drop and come back every couple of
+-- seconds ('Handle is not a valid member of Tool' in the client log). One throw
+-- at a time, next one only after the server has answered.
+local function ThrowPaced(Target)
+    if not Target then
+        return 0.5
+    end
+    if not HasTool() then
+        if not WarnedNoTool then
+            WarnedNoTool = true
+            Notify.Send({Description = "Equip a blade - the server will not take a throw without one", Duration = 8})
+        end
+        return 0.5
+    end
+
+    local Before = Throws
+    ThrowAt(Target)
+
+    local Waited = 0
+    while Throws == Before and Waited < 0.5 do
+        Waited = Waited + task.wait()
+    end
+
+    if Throws == Before then
+        return 0.5
+    end
+end
+
 local function AimPoint()
     local Mine = Root()
     if not Mine then
@@ -309,7 +344,7 @@ local function AimPoint()
 end
 
 local function ThrowOnce()
-    ThrowAt(AimPoint())
+    return ThrowPaced(AimPoint())
 end
 
 ---------- selling ----------
@@ -378,12 +413,21 @@ end
 -- buying does not equip. the game equips with EquipBlade(index), so after a buy
 -- the highest owned blade is put on, which is what keeps the new weapon in hand.
 
+local EquippedFor = 0
+
 local function EquipBestBlade()
     local Owned = Stat("Blades")
-    local Equipped = Stat("Blade")
-    if Owned > 0 and Equipped ~= Owned then
-        Invoke("EquipBlade", Owned)
+    if Owned <= 0 or EquippedFor == Owned then
+        return
     end
+    -- already holding a blade: never call EquipBlade again, that is what made the
+    -- hotbar flip between equipped and unequipped
+    if HasTool() then
+        EquippedFor = Owned
+        return
+    end
+    Invoke("EquipBlade", Owned)
+    EquippedFor = Owned
 end
 
 ---------- eggs ----------
@@ -677,8 +721,11 @@ local BossFarm = tabs.Bosses.Functions.NewModule({
                     return 0.5
                 end
                 for _, Boss in List do
-                    ThrowAt(Boss.Torso.Position)
                     Fire("HitBoss", Boss.Model)
+                end
+                local Boss = NearestBoss(math.huge)
+                if Boss then
+                    ThrowPaced(Boss.Torso.Position)
                 end
             end, function()
                 return D.BossDelay
@@ -868,32 +915,6 @@ Hatch.Functions.Settings.Slider({
     Flag = "RBTSHatchD",
     Callback = function(self, Value)
         D.HatchDelay = tonumber(Value) or 0
-    end
-})
-
-Hatch.Functions.Settings.Slider({
-    Name = "Hatch Amount",
-    Description = "Eggs bought by Hatch Now",
-    Min = 1,
-    Max = 100,
-    Default = 5,
-    Flag = "RBTSHatchN",
-    Callback = function(self, Value)
-        D.HatchAmount = math.floor(tonumber(Value) or 5)
-    end
-})
-
-Hatch.Functions.Settings.Button({
-    Name = "Hatch Now",
-    Description = "Buys the selected egg as often as the amount says",
-    Flag = "RBTSHatchNow",
-    Callback = function()
-        task.spawn(function()
-            for _ = 1, math.clamp(D.HatchAmount, 1, 100) do
-                local Idle = HatchOnce()
-                task.wait(type(Idle) == "number" and Idle or 0)
-            end
-        end)
     end
 })
 
