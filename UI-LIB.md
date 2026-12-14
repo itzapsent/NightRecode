@@ -41,8 +41,20 @@ It holds two cards instead of a module list:
   online dot, `@username`, plan line and the running execution count.
 - **Executions card** — a GitHub-style contribution grid for the last 12 months:
   53 week columns, Mon/Wed/Fri row labels, month labels, five green levels and a
-  Less → More legend. Cell size is computed from the panel width (3–14 px) and the
-  grid is rebuilt whenever the page resizes.
+  Less → More legend. The grid starts on the Sunday 52 weeks back and ends on
+  Saturday of the current week, so today is always the last column at its real
+  weekday row. Cell size is computed from the panel width (3–14 px, gap 3 → 2 → 1)
+  and the grid is clipped to the card, so it can never spill sideways.
+
+  Intensity is bucketed on the raw count, not scaled to the busiest day:
+
+  | executions | level |
+  |---|---|
+  | 0 | empty |
+  | 1–2 | 1 |
+  | 3–5 | 2 |
+  | 6–9 | 3 |
+  | 10+ | 4 |
 
 ### Stats
 

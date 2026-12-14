@@ -2207,6 +2207,7 @@ do
         Grid.BackgroundTransparency = 1
         Grid.Position = UDim2.fromOffset(0, 34)
         Grid.Size = UDim2.new(1, 0, 0, 140)
+        Grid.ClipsDescendants = true
         Grid.ZIndex = 4
 
         local FooterNote = Instance.new("TextLabel", ExecCard)
@@ -2272,6 +2273,13 @@ do
 
         local GridCells = {}
 
+
+        -- day arithmetic at noon so daylight saving never shifts a bucket
+        local function DayShift(Base, Days)
+            local Date = os.date("*t", Base)
+            return os.time({year = Date.year, month = Date.month, day = Date.day + Days, hour = 12, min = 0, sec = 0})
+        end
+
         local function BuildGrid()
             for _, Cell in GridCells do
                 Cell:Destroy()
@@ -2279,20 +2287,22 @@ do
             table.clear(GridCells)
 
             local Width = Grid.AbsoluteSize.X
-            if not Width or Width <= 0 then
+            if not Width or Width <= 120 then
                 return
             end
 
             local Data = Assets.Stats.Init()
-            local Total = Assets.Stats.Year(364)
-            ExecTitle.Text = Assets.Stats.Format(Total) .. " executions in the last year"
+            ExecTitle.Text = Assets.Stats.Format(Assets.Stats.Year(364)) .. " executions in the last year"
             Executions.Text = "Executions: " .. Assets.Stats.Format(Data.Executions or 0)
 
             local Now = os.time()
-            local Days = 371
-            local Start = Now - (Days - 1) * 86400
-            local Offset = tonumber(os.date("%w", Start)) or 0
-            local Cols = math.ceil((Days + Offset) / 7)
+            local Weekday = tonumber(os.date("%w", Now)) or 0
+            local Cols = 53
+            local Rows = 7
+
+            -- start on the Sunday 52 weeks back, end on Saturday of this week, so
+            -- today always sits in the last column at its real weekday row
+            local Start = DayShift(Now, -(Weekday + (Cols - 1) * Rows))
 
             local LabelWidth = 30
             local Gap = 3
@@ -2306,23 +2316,23 @@ do
                 Cell = math.max(math.floor((Width - LabelWidth - Gap * (Cols - 1)) / Cols), 3)
             end
             Cell = math.clamp(Cell, 3, 14)
-
             local Step = Cell + Gap
-            local GridHeight = 18 + 7 * Cell + 6 * Gap
+
+            local GridHeight = 18 + (Rows * Cell) + ((Rows - 1) * Gap)
             Grid.Size = UDim2.new(1, 0, 0, GridHeight)
             ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 40)
 
             local LastMonth = nil
             for Col = 0, Cols - 1 do
-                local WeekStart = Start + (Col * 7 - Offset) * 86400
+                local WeekStart = DayShift(Start, Col * Rows)
                 if WeekStart <= Now then
                     local MonthText = os.date("%b", WeekStart)
                     if MonthText ~= LastMonth then
                         LastMonth = MonthText
                         local Label = Instance.new("TextLabel", Grid)
                         Label.BackgroundTransparency = 1
-                        Label.Position = UDim2.fromOffset(LabelWidth + Col * Step, 0)
-                        Label.Size = UDim2.fromOffset(30, 14)
+                        Label.Position = UDim2.fromOffset(math.min(LabelWidth + Col * Step, Width - 28), 0)
+                        Label.Size = UDim2.fromOffset(28, 14)
                         Label.FontFace = FontFace(Enum.FontWeight.Medium)
                         Label.Text = MonthText
                         Label.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2351,33 +2361,31 @@ do
                 table.insert(GridCells, Label)
             end
 
-            local Max = 0
-            for i = 0, Days - 1 do
-                local Count = tonumber(Data.Days[Assets.Stats.Key(Start + i * 86400)]) or 0
-                if Count > Max then
-                    Max = Count
-                end
-            end
-
-            for i = 0, Days - 1 do
-                local Slot = Offset + i
-                local Col = math.floor(Slot / 7)
-                local Row = Slot % 7
-                local Time = Start + i * 86400
+            for i = 0, (Cols * Rows) - 1 do
+                local Col = math.floor(i / Rows)
+                local Row = i % Rows
+                local Time = DayShift(Start, i)
                 local Count = tonumber(Data.Days[Assets.Stats.Key(Time)]) or 0
 
+                -- fixed buckets: one or two runs stay dim, only heavy days go bright
                 local Level = 0
-                if Count > 0 and Max > 0 then
-                    Level = math.clamp(math.ceil((Count / Max) * 4), 1, 4)
+                if Count >= 10 then
+                    Level = 4
+                elseif Count >= 6 then
+                    Level = 3
+                elseif Count >= 3 then
+                    Level = 2
+                elseif Count >= 1 then
+                    Level = 1
                 end
 
                 local Square = Instance.new("Frame", Grid)
                 Square.BackgroundColor3 = LevelColors[Level + 1]
                 Square.BorderSizePixel = 0
+                Square.Name = os.date("%b %d", Time) .. " - " .. tostring(Count)
                 Square.Position = UDim2.fromOffset(LabelWidth + Col * Step, 18 + Row * Step)
                 Square.Size = UDim2.fromOffset(Cell, Cell)
                 Square.ZIndex = 4
-                Square.Name = os.date("%b %d", Time) .. " - " .. tostring(Count)
                 Instance.new("UICorner", Square).CornerRadius = UDim.new(0, math.max(math.floor(Cell / 5), 1))
                 table.insert(GridCells, Square)
             end
