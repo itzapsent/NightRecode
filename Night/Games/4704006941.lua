@@ -310,6 +310,40 @@ local function CollectAll()
     end
 end
 
+---------- stats readouts ----------
+
+local function Stat(Name)
+    local Stats = Data and Data:FindFirstChild("Stats")
+    local Value = Stats and Stats:FindFirstChild(Name)
+    return Value and Value.Value or 0
+end
+
+local function PetFolder()
+    return Data and Data:FindFirstChild("Pets")
+end
+
+local function PetCount()
+    local Folder = PetFolder()
+    return Folder and #Folder:GetChildren() or 0
+end
+
+-- cheapest pet we own, used as the dupe subject
+local function CheapPet()
+    local Folder = PetFolder()
+    if not Folder then
+        return nil
+    end
+    local Best, BestPower
+    for _, Pet in Folder:GetChildren() do
+        local Power = Pet:FindFirstChild("Power")
+        local Value = Power and Power.Value or 0
+        if not BestPower or Value < BestPower then
+            Best, BestPower = Pet, Value
+        end
+    end
+    return Best
+end
+
 ---------- tabs ----------
 
 local tabs = {
@@ -537,6 +571,118 @@ tabs.Extra.Functions.NewModule({
             StartLoop("Chests", CollectAll)
         else
             StopLoop("Chests")
+        end
+    end
+})
+
+-- MultiSell is handed an array of pet instances and the server pays per entry
+-- while removing the pets it was given. Sending one instance many times is the
+-- dupe: either it pays for every copy, or it refuses. The notification says
+-- which, so this stays a probe instead of a blind loop.
+tabs.Extra.Functions.NewModule({
+    Name = "Dupe Pets (MultiSell)",
+    Description = "Sends the same pet 25 times in one sell and reports the coins",
+    Icon = "rbxassetid://123989691251374",
+    Flag = "RBTSDupePets",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("DupePets", function()
+                local Pet = CheapPet()
+                if not Pet then
+                    return 2
+                end
+
+                local List = {}
+                for Index = 1, 25 do
+                    List[Index] = Pet
+                end
+
+                local Before = Stat("Coins")
+                local Ok, Sold, Gain = Invoke("MultiSell", List)
+                local After = Stat("Coins")
+
+                if After > Before then
+                    Notify.Send({
+                        Description = "MultiSell paid " .. tostring(After - Before) .. " coins, server said " .. tostring(Sold) .. " pets for " .. tostring(Gain),
+                        Duration = 8
+                    })
+                else
+                    Notify.Send({Description = "MultiSell refused: " .. tostring(Ok) .. " / " .. tostring(Sold), Duration = 8})
+                end
+
+                return 2
+            end)
+        else
+            StopLoop("DupePets")
+        end
+    end
+})
+
+-- the four quest claims are bare FireServer calls with no arguments, and the
+-- reward is a permanent speed tier. If the server only looks at the stat and not
+-- at a claimed flag, this climbs without ever farming.
+tabs.Extra.Functions.NewModule({
+    Name = "Quest Claim Spam",
+    Description = "Fires all four quest claims and reports any tier that moves",
+    Icon = "rbxassetid://116522046546969",
+    Flag = "RBTSQuests",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("Quests", function()
+                local Before = {
+                    QuestCoins = Stat("QuestCoins"),
+                    QuestBoss = Stat("QuestBoss"),
+                    QuestKills = Stat("QuestKills"),
+                    QuestHours = Stat("QuestHours")
+                }
+
+                Fire("QuestCoins")
+                Fire("QuestBoss")
+                Fire("QuestKills")
+                Fire("QuestHours")
+
+                for Name, Old in Before do
+                    local New = Stat(Name)
+                    if New ~= Old then
+                        Notify.Send({Description = Name .. " tier " .. tostring(Old) .. " -> " .. tostring(New), Duration = 8})
+                    end
+                end
+
+                return 0.2
+            end)
+        else
+            StopLoop("Quests")
+        end
+    end
+})
+
+-- Evolve takes a pet instance and turns five matching ones into the evolved pet.
+-- Sending a pet we do not have five of, or the same one repeatedly, shows whether
+-- the server trusts the instance it was handed.
+tabs.Extra.Functions.NewModule({
+    Name = "Evolve Probe",
+    Description = "Evolves the cheapest pet once and reports the result",
+    Icon = "rbxassetid://123989691251374",
+    Flag = "RBTSEvolveProbe",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("EvolveProbe", function()
+                local Pet = CheapPet()
+                if not Pet then
+                    return 2
+                end
+                local Before = PetCount()
+                local Ok = Invoke("Evolve", Pet)
+                task.wait(0.2)
+                local After = PetCount()
+                Notify.Send({
+                    Description = "Evolve -> " .. tostring(Ok) .. " | pets " .. Before .. " -> " .. After,
+                    Duration = 8
+                })
+                return 3
+            end)
+        else
+            StopLoop("EvolveProbe")
         end
     end
 })
