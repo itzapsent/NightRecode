@@ -333,25 +333,6 @@ lp.CharacterAdded:Connect(function()
     GuardCharacter()
 end)
 
--- No waiting on the server answer, no cooldown between throws: the loop fires one
--- throw per frame and that is the only limit.
-local function ThrowOnce()
-    if not HasTool() then
-        if not WarnedNoTool then
-            WarnedNoTool = true
-            Notify.Send({Description = "Equip a blade - the server will not take a throw without one", Duration = 8})
-        end
-        return 0.5
-    end
-
-    local Point = AimPoint()
-    if not Point then
-        return 0.25
-    end
-
-    ThrowAt(Point)
-end
-
 local function AimPoint()
     local Mine = Root()
     if not Mine then
@@ -378,6 +359,25 @@ local function AimPoint()
         Flat = Vector3.new(0, 0, -1)
     end
     return Mine.Position + Flat.Unit * 120
+end
+
+-- No waiting on the server answer, no cooldown between throws: the loop fires one
+-- throw per frame and that is the only limit.
+local function ThrowOnce()
+    if not HasTool() then
+        if not WarnedNoTool then
+            WarnedNoTool = true
+            Notify.Send({Description = "Equip a blade - the server will not take a throw without one", Duration = 8})
+        end
+        return 0.5
+    end
+
+    local Point = AimPoint()
+    if not Point then
+        return 0.25
+    end
+
+    ThrowAt(Point)
 end
 
 
