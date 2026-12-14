@@ -227,18 +227,6 @@ end
 
 ---------- throwing ----------
 
--- the server broadcasts RE("Throw", aimPoint, character, ...) after a throw it
--- accepted, so the count is proof a throw really happened
-local Throws = 0
-
-if RE then
-    table.insert(Night.Connections, RE.OnClientEvent:Connect(function(Verb, _, Who)
-        if Verb == "Throw" and (Who == lp.Character or Who == nil) then
-            Throws = Throws + 1
-        end
-    end))
-end
-
 ---------- bosses ----------
 
 local function BossList()
@@ -345,15 +333,9 @@ lp.CharacterAdded:Connect(function()
     GuardCharacter()
 end)
 
--- The server answers a throw with the Throw broadcast, and the game's own client
--- builds the blade, the gain billboard and the trail from that broadcast. Firing
--- again before it arrives made the blade tool drop and come back every couple of
--- seconds ('Handle is not a valid member of Tool' in the client log). One throw
--- at a time, next one only after the server has answered.
-local function ThrowPaced(Target)
-    if not Target then
-        return 0.5
-    end
+-- No waiting on the server answer, no cooldown between throws: the loop fires one
+-- throw per frame and that is the only limit.
+local function ThrowOnce()
     if not HasTool() then
         if not WarnedNoTool then
             WarnedNoTool = true
@@ -362,17 +344,12 @@ local function ThrowPaced(Target)
         return 0.5
     end
 
-    local Before = Throws
-    ThrowAt(Target)
-
-    local Waited = 0
-    while Throws == Before and Waited < 0.5 do
-        Waited = Waited + task.wait()
+    local Point = AimPoint()
+    if not Point then
+        return 0.25
     end
 
-    if Throws == Before then
-        return 0.5
-    end
+    ThrowAt(Point)
 end
 
 local function AimPoint()
@@ -403,13 +380,6 @@ local function AimPoint()
     return Mine.Position + Flat.Unit * 120
 end
 
-local function ThrowOnce()
-    local Point = AimPoint()
-    if not Point then
-        return 0.25
-    end
-    return ThrowPaced(Point)
-end
 
 ---------- selling ----------
 
