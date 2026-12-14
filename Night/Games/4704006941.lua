@@ -13,8 +13,7 @@
 --   RF  ("BuyEgg", eggName)                true, pet  |  number = bought too fast
 --   RF  ("EvolveAll") ("Evolve", petInstance) ("EquipPet", name) ("EquipBest")
 --   RF  ("UnequipAllPets") ("Collect", chestName) ("Codes", code)
---   Tool:Activate()                        the blade's own throw trigger (the
---                                          server computes the aim from facing)
+--   RE  ("Throw", aimPoint, leftHand)      aimPoint is a world position
 --   RE  ("HitBoss", bossModel)             damages a live boss from anywhere
 --   RE  ("UnlockWorld", n) ("TelePets", cf) ("Setting", "AutoEvolve", bool)
 --
@@ -261,20 +260,11 @@ local function NearestBoss(Range)
     return Best, BestDistance
 end
 
-local function ThrowAt(_Target)
-    local Char = lp.Character
-    local Tool = Char and Char:FindFirstChildWhichIsA("Tool")
-    if Tool then
-        Tool:Activate()
+local function ThrowAt(Target)
+    if Target then
+        Fire("Throw", Target, false)
     end
 end
-
-local function HasTool()
-    local Char = lp.Character
-    return Char ~= nil and Char:FindFirstChildWhichIsA("Tool") ~= nil
-end
-
-local WarnedNoTool = false
 
 -- The game hides the blade you are holding on every throw:
 --
@@ -342,17 +332,17 @@ local function AimPoint()
         return nil
     end
 
-    if D.Aim == "Mouse" then
-        local Ok, Hit = pcall(function()
-            return lp:GetMouse().Hit
-        end)
-        if Ok and Hit then
-            return Hit.Position
-        end
-    elseif D.Aim == "Boss" then
+    if D.Aim == "Boss" then
         local Boss = NearestBoss(D.BossRange)
         if Boss then
             return Boss.Torso.Position
+        end
+    elseif D.Aim == "Mouse" then
+        local Ok, Hit = pcall(function()
+            return lp:GetMouse().Hit
+        end)
+        if Ok and Hit and (Hit.Position - Mine.Position).Magnitude < 1000 then
+            return Hit.Position
         end
     end
 
@@ -365,16 +355,9 @@ local function AimPoint()
 end
 
 -- No waiting on the server answer, no cooldown between throws: the loop fires one
--- throw per frame and that is the only limit.
+-- throw per frame and that is the only limit. The server checks you are holding a
+-- blade, so there is no client-side gate here to get stuck on.
 local function ThrowOnce()
-    if not HasTool() then
-        if not WarnedNoTool then
-            WarnedNoTool = true
-            Notify.Send({Description = "Equip a blade - the server will not take a throw without one", Duration = 8})
-        end
-        return 0.5
-    end
-
     local Point = AimPoint()
     if not Point then
         return 0.25
