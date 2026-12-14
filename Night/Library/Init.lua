@@ -2193,7 +2193,7 @@ do
         SessionTitle.FontFace = FontFace(Enum.FontWeight.SemiBold)
         SessionTitle.Text = "This session"
         SessionTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-        SessionTitle.TextSize = 16
+        SessionTitle.TextSize = 14
         SessionTitle.TextTransparency = 0.05
         SessionTitle.TextXAlignment = Enum.TextXAlignment.Left
         SessionTitle.ZIndex = 4
@@ -2206,7 +2206,7 @@ do
         SessionMeta.FontFace = FontFace(Enum.FontWeight.Regular)
         SessionMeta.Text = ""
         SessionMeta.TextColor3 = Color3.fromRGB(255, 255, 255)
-        SessionMeta.TextSize = 13
+        SessionMeta.TextSize = 11
         SessionMeta.TextTransparency = 0.45
         SessionMeta.TextXAlignment = Enum.TextXAlignment.Right
         SessionMeta.ZIndex = 4
@@ -2238,7 +2238,7 @@ do
             Cap.FontFace = FontFace(Enum.FontWeight.Medium)
             Cap.Text = Caption
             Cap.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Cap.TextSize = 11
+            Cap.TextSize = 10
             Cap.TextTransparency = 0.5
             Cap.TextXAlignment = Enum.TextXAlignment.Left
             Cap.ZIndex = 5
@@ -2250,7 +2250,7 @@ do
             Val.FontFace = FontFace(Enum.FontWeight.SemiBold)
             Val.Text = "-"
             Val.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Val.TextSize = 18
+            Val.TextSize = 15
             Val.TextTransparency = 0.05
             Val.TextXAlignment = Enum.TextXAlignment.Left
             Val.ZIndex = 5
@@ -2413,12 +2413,14 @@ do
         LegendList.VerticalAlignment = Enum.VerticalAlignment.Center
 
         local LevelColors = {
-            Color3.fromRGB(42, 48, 60),
-            Color3.fromRGB(18, 84, 50),
-            Color3.fromRGB(0, 109, 50),
-            Color3.fromRGB(38, 166, 65),
-            Color3.fromRGB(57, 211, 83),
+            Color3.fromRGB(62, 70, 86),
+            Color3.fromRGB(22, 110, 60),
+            Color3.fromRGB(26, 143, 72),
+            Color3.fromRGB(42, 186, 82),
+            Color3.fromRGB(84, 230, 115),
         }
+
+        local FutureColor = Color3.fromRGB(30, 34, 44)
 
         local function LegendText(Text, Order)
             local Label = Instance.new("TextLabel", Legend)
@@ -2473,6 +2475,7 @@ do
             local Now = os.time()
             local Weekday = tonumber(os.date("%w", Now)) or 0
             local TodayKey = Assets.Stats.Key(Now)
+            local TodayNoon = DayShift(Now, 0)
             local Cols = 53
             local Rows = 7
 
@@ -2494,7 +2497,7 @@ do
             Cell = math.clamp(Cell, 6, 24)
             local Step = Cell + Gap
 
-            local GridHeight = 18 + (Rows * Cell) + ((Rows - 1) * Gap) + 2
+            local GridHeight = 20 + (Rows * Cell) + ((Rows - 1) * Gap) + 2
             Grid.Size = UDim2.new(1, 0, 0, GridHeight)
             ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 40)
 
@@ -2504,7 +2507,7 @@ do
                 local WeekStart = DayShift(Start, Col * Rows)
                 if WeekStart <= Now then
                     local MonthText = os.date("%b", WeekStart)
-                    if MonthText ~= LastMonth and (LabelWidth + Col * Step) - LastLabelX >= 30 then
+                    if Col > 0 and MonthText ~= LastMonth and (LabelWidth + Col * Step) - LastLabelX >= 40 then
                         LastMonth = MonthText
                         LastLabelX = LabelWidth + Col * Step
                         local Label = Instance.new("TextLabel", Grid)
@@ -2514,7 +2517,7 @@ do
                         Label.FontFace = FontFace(Enum.FontWeight.Medium)
                         Label.Text = MonthText
                         Label.TextColor3 = Color3.fromRGB(255, 255, 255)
-                        Label.TextSize = 11
+                        Label.TextSize = 10
                         Label.TextTransparency = 0.45
                         Label.TextXAlignment = Enum.TextXAlignment.Left
                         Label.ZIndex = 4
@@ -2527,7 +2530,7 @@ do
             for _, Entry in DayLabels do
                 local Label = Instance.new("TextLabel", Grid)
                 Label.BackgroundTransparency = 1
-                Label.Position = UDim2.fromOffset(0, 18 + Entry[1] * Step + math.floor((Cell - 12) / 2))
+                Label.Position = UDim2.fromOffset(0, 20 + Entry[1] * Step + math.floor((Cell - 12) / 2))
                 Label.Size = UDim2.fromOffset(26, 12)
                 Label.FontFace = FontFace(Enum.FontWeight.Regular)
                 Label.Text = Entry[2]
@@ -2558,10 +2561,10 @@ do
                 end
 
                 local Square = Instance.new("Frame", Grid)
-                Square.BackgroundColor3 = LevelColors[Level + 1]
+                Square.BackgroundColor3 = Time > TodayNoon and FutureColor or LevelColors[Level + 1]
                 Square.BorderSizePixel = 0
                 Square.Name = os.date("%b %d", Time) .. " - " .. tostring(Count)
-                Square.Position = UDim2.fromOffset(LabelWidth + Col * Step, 18 + Row * Step)
+                Square.Position = UDim2.fromOffset(LabelWidth + Col * Step, 20 + Row * Step)
                 Square.Size = UDim2.fromOffset(Cell, Cell)
                 Square.ZIndex = 4
                 Instance.new("UICorner", Square).CornerRadius = UDim.new(0, math.max(math.floor(Cell / 5), 1))
@@ -2610,120 +2613,6 @@ do
             end
         end)
 
-        ---------- quick actions card ----------
-        local ActionsCard = NewCard(4, 108)
-
-        local ActionsTitle = Instance.new("TextLabel", ActionsCard)
-        ActionsTitle.BackgroundTransparency = 1
-        ActionsTitle.Position = UDim2.fromOffset(0, 0)
-        ActionsTitle.Size = UDim2.new(1, 0, 0, 24)
-        ActionsTitle.FontFace = FontFace(Enum.FontWeight.SemiBold)
-        ActionsTitle.Text = "Quick actions"
-        ActionsTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-        ActionsTitle.TextSize = 16
-        ActionsTitle.TextTransparency = 0.05
-        ActionsTitle.TextXAlignment = Enum.TextXAlignment.Left
-        ActionsTitle.ZIndex = 4
-
-        local TeleportService = game:GetService("TeleportService")
-        local HttpService = game:GetService("HttpService")
-
-        local function NotifyHome(Text)
-            pcall(function()
-                Assets.Notifications.Send({Description = Text, Duration = 4})
-            end)
-        end
-
-        local function ServerHop()
-            NotifyHome("Finding another server...")
-            local Chosen = nil
-            pcall(function()
-                local Url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
-                local Decoded = HttpService:JSONDecode(game:HttpGet(Url))
-                local Options = {}
-                if Decoded and Decoded.data then
-                    for _, Server in Decoded.data do
-                        if Server.id ~= game.JobId and (Server.playing or 0) < (Server.maxPlayers or 0) then
-                            table.insert(Options, Server.id)
-                        end
-                    end
-                end
-                if #Options > 0 then
-                    Chosen = Options[math.random(1, #Options)]
-                end
-            end)
-            pcall(function()
-                if Chosen then
-                    TeleportService:TeleportToPlaceInstance(game.PlaceId, Chosen, LocalPlayer)
-                else
-                    TeleportService:Teleport(game.PlaceId, LocalPlayer)
-                end
-            end)
-            NotifyHome("Hopping servers...")
-        end
-
-        local ButtonRow = Instance.new("Frame", ActionsCard)
-        ButtonRow.BackgroundTransparency = 1
-        ButtonRow.Position = UDim2.fromOffset(0, 32)
-        ButtonRow.Size = UDim2.new(1, 0, 0, 44)
-        ButtonRow.ZIndex = 4
-
-        local ButtonList = Instance.new("UIListLayout", ButtonRow)
-        ButtonList.FillDirection = Enum.FillDirection.Horizontal
-        ButtonList.SortOrder = Enum.SortOrder.LayoutOrder
-        ButtonList.Padding = UDim.new(0, 10)
-
-        local function NewActionButton(Order, Text)
-            local Button = Instance.new("TextButton", ButtonRow)
-            Button.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            Button.BackgroundTransparency = 0.94
-            Button.BorderSizePixel = 0
-            Button.AutoButtonColor = false
-            Button.LayoutOrder = Order
-            Button.Size = UDim2.new(1 / 3, -7, 1, 0)
-            Button.FontFace = FontFace(Enum.FontWeight.SemiBold)
-            Button.Text = Text
-            Button.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Button.TextSize = 14
-            Button.TextTransparency = 0.1
-            Button.ZIndex = 5
-            Instance.new("UICorner", Button).CornerRadius = UDim.new(0, 10)
-
-            local Stroke = Instance.new("UIStroke", Button)
-            Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-            Stroke.Color = Color3.fromRGB(255, 255, 255)
-            Stroke.Transparency = 0.9
-
-            Button.MouseEnter:Connect(function()
-                Button.BackgroundTransparency = 0.88
-            end)
-            Button.MouseLeave:Connect(function()
-                Button.BackgroundTransparency = 0.94
-            end)
-            return Button
-        end
-
-        local HopButton = NewActionButton(1, "Server Hop")
-        HopButton.MouseButton1Click:Connect(function()
-            task.spawn(ServerHop)
-        end)
-
-        local RejoinButton = NewActionButton(2, "Rejoin")
-        RejoinButton.MouseButton1Click:Connect(function()
-            NotifyHome("Rejoining...")
-            pcall(function()
-                TeleportService:Teleport(game.PlaceId, LocalPlayer)
-            end)
-        end)
-
-        local CopyButton = NewActionButton(3, "Copy Loadstring")
-        CopyButton.MouseButton1Click:Connect(function()
-            local Text = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/itzapsent/NightRecode/refs/heads/main/Night/Loader.luau"))()'
-            local Ok = pcall(function()
-                setclipboard(Text)
-            end)
-            NotifyHome(Ok and "Loadstring copied" or "Clipboard unavailable")
-        end)
     end
 
     Assets.Dashboard.NewTab = function(data)
