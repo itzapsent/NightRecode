@@ -285,25 +285,64 @@ end
 
 local WarnedNoTool = false
 
--- The Throw broadcast hides Handle / LeftHandle while the thrown copy is in the
--- air, and the tool the server hands back is a fresh Tool "Tool" whose Handle has
--- not replicated yet. Between those two the blade is invisible for a second or
--- two, which reads as an unequip. Nothing hides a blade in this script, so this
--- puts the held one back every time the game blanks it.
-task.spawn(function()
-    while getgenv().Night == Night do
-        local Char = lp.Character
-        local Tool = Char and Char:FindFirstChildWhichIsA("Tool")
-        if Tool then
-            for _, Name in ipairs({"Handle", "LeftHandle"}) do
-                local Part = Tool:FindFirstChild(Name)
-                if Part and Part:IsA("BasePart") and Part.Transparency > 0 then
-                    Part.Transparency = 0
-                end
-            end
-        end
-        task.wait(0.15)
+-- The game hides the blade you are holding on every throw:
+--
+--     Tool.Handle.Transparency = 1        -- the copy is in the air
+--     wait(0.5)
+--     Tool.Handle.Transparency = 0        -- shown again
+--
+-- so a throw loop blanks the blade half a second at a time, which looks exactly
+-- like equipping and unequipping. Nothing in this script hides a blade, so the
+-- held handle is simply never allowed to become invisible: the moment the game
+-- sets it, it is put back. The thrown copy is a clone in workspace.Ignore and is
+-- not touched.
+local Guarded = {}
+
+local function GuardPart(Part)
+    if not Part or Guarded[Part] then
+        return
     end
+    Guarded[Part] = true
+    Part.Transparency = 0
+    table.insert(Night.Connections, Part:GetPropertyChangedSignal("Transparency"):Connect(function()
+        if Part.Transparency > 0 then
+            Part.Transparency = 0
+        end
+    end))
+end
+
+local function GuardTool(Tool)
+    for _, Name in ipairs({"Handle", "LeftHandle"}) do
+        GuardPart(Tool:FindFirstChild(Name))
+    end
+    table.insert(Night.Connections, Tool.ChildAdded:Connect(function(Child)
+        if Child:IsA("BasePart") then
+            GuardPart(Child)
+        end
+    end))
+end
+
+local function GuardCharacter()
+    local Char = lp.Character
+    if not Char then
+        return
+    end
+    for _, Child in ipairs(Char:GetChildren()) do
+        if Child:IsA("Tool") then
+            GuardTool(Child)
+        end
+    end
+    table.insert(Night.Connections, Char.ChildAdded:Connect(function(Child)
+        if Child:IsA("Tool") then
+            GuardTool(Child)
+        end
+    end))
+end
+
+GuardCharacter()
+lp.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    GuardCharacter()
 end)
 
 -- The server answers a throw with the Throw broadcast, and the game's own client
@@ -364,22 +403,12 @@ local function AimPoint()
     return Mine.Position + Flat.Unit * 120
 end
 
--- A throw makes the server rebuild the blade tool inside the character, so
--- throwing at empty air once a second rebuilt it once a second. Only throw when
--- there is a live boss close enough for the blade to reach it.
-local ThrowReach = 250
-
 local function ThrowOnce()
-    local Boss = NearestBoss(ThrowReach)
-    if not Boss then
+    local Point = AimPoint()
+    if not Point then
         return 0.25
     end
-
-    if D.Aim == "Mouse" then
-        return ThrowPaced(AimPoint())
-    end
-
-    return ThrowPaced(Boss.Torso.Position)
+    return ThrowPaced(Point)
 end
 
 ---------- selling ----------
