@@ -982,6 +982,122 @@ tabs.Extra.Functions.NewModule({
     end
 })
 
+-- Dupe hunt. Four server-trust checks in one cycle, each reports exactly what
+-- the server paid out, so a working dupe is visible instead of guessed:
+--   1. FinishSpin fired with no spin pending (prize is granted on that call)
+--   2. Wheel invoked from anywhere by wheel name (proximity is client-side)
+--   3. Evolve sent a pet with fewer than five matches (count check is client's)
+--   4. MultiSell handed the same pet instance ten times (paid per array entry?)
+-- Warning: step 4 sells the pet if the server only pays once. Use a junk pet.
+tabs.Extra.Functions.NewModule({
+    Name = "Dupe Probe",
+    Description = "Tests FinishSpin, Wheel, Evolve and MultiSell dupes and reports payouts",
+    Icon = "rbxassetid://123989691251374",
+    Flag = "RBTSDupeProbe",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("DupeProbe", function()
+                local function Report(Tag)
+                    Notify.Send({
+                        Description = Tag .. " | coins +"
+                            .. tostring(Stat("Coins") - CoinsBefore) .. " gems +"
+                            .. tostring(Stat("Gems") - GemsBefore),
+                        Duration = 8
+                    })
+                end
+
+                -- 1. FinishSpin with nothing pending
+                local CoinsBefore, GemsBefore = Stat("Coins"), Stat("Gems")
+                Fire("FinishSpin")
+                Fire("FinishSpin")
+                Fire("FinishSpin")
+                task.wait(0.8)
+                Report("FinishSpin x3 alone")
+
+                -- 2. Wheel invoked from anywhere
+                local Wheels = ws:FindFirstChild("Wheels")
+                local Wheel = Wheels and Wheels:GetChildren()[1]
+                if Wheel then
+                    CoinsBefore, GemsBefore = Stat("Coins"), Stat("Gems")
+                    Invoke("Wheel", Wheel.Name)
+                    task.wait(4)
+                    Report("Wheel invoke (" .. Wheel.Name .. ")")
+                end
+
+                -- pet helpers for steps 3 and 4
+                local Pets = Data and Data:FindFirstChild("Pets")
+                local function PetCount()
+                    return Pets and #Pets:GetChildren() or 0
+                end
+                local function CheapPet()
+                    if not Pets then
+                        return nil
+                    end
+                    local Best, BestPower
+                    for _, Pet in Pets:GetChildren() do
+                        local Power = Pet:FindFirstChild("Power")
+                        local Value = Power and Power.Value or 0
+                        if not BestPower or Value < BestPower then
+                            Best, BestPower = Pet, Value
+                        end
+                    end
+                    return Best
+                end
+
+                local Pet = CheapPet()
+
+                -- 3. Evolve without five matching pets
+                if Pet then
+                    local Tag = Pet:FindFirstChild("Tag")
+                    local Evo = Pet:FindFirstChild("Evolve")
+                    local Matching = 0
+                    if Pets and Tag and Evo then
+                        for _, Other in Pets:GetChildren() do
+                            local OTag = Other:FindFirstChild("Tag")
+                            local OEvo = Other:FindFirstChild("Evolve")
+                            if OTag and OEvo and OTag.Value == Tag.Value and OEvo.Value == Evo.Value then
+                                Matching = Matching + 1
+                            end
+                        end
+                    end
+                    if Matching < 5 then
+                        local Before = PetCount()
+                        local Ok = Invoke("Evolve", Pet)
+                        task.wait(0.4)
+                        Notify.Send({
+                            Description = "Evolve with " .. Matching .. "/5 | ok " .. tostring(Ok)
+                                .. " | pets " .. Before .. " -> " .. PetCount(),
+                            Duration = 8
+                        })
+                    end
+                end
+
+                -- 4. MultiSell the same pet instance ten times in one array
+                Pet = CheapPet()
+                if Pet then
+                    local List = {}
+                    for Index = 1, 10 do
+                        List[Index] = Pet
+                    end
+                    local Coins0, Pets0 = Stat("Coins"), PetCount()
+                    local Ok, Sold, Gain = Invoke("MultiSell", List)
+                    task.wait(0.4)
+                    Notify.Send({
+                        Description = "MultiSell same pet x10 | coins +" .. tostring(Stat("Coins") - Coins0)
+                            .. " | pets " .. Pets0 .. " -> " .. PetCount()
+                            .. " | server " .. tostring(Ok) .. "/" .. tostring(Sold) .. "/" .. tostring(Gain),
+                        Duration = 8
+                    })
+                end
+
+                return 6
+            end)
+        else
+            StopLoop("DupeProbe")
+        end
+    end
+})
+
 tabs.Extra.Functions.NewModule({
     Name = "Unlock All Islands",
     Description = "UnlockWorld for every island pad",
