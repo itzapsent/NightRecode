@@ -16,7 +16,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     Night/Library/Init.lua     286,304 B   UI library, plain, locally modified
     Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
-    Night/Games/4704006941.lua  44,969 B   Blade Throwing Simulator modules, plain
+    Night/Games/4704006941.lua  46,254 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
@@ -74,10 +74,13 @@ a saveinstance dump of place 4704006941, not guessed:
     RF  SellPower, BuyBlade, BuyEnergy, BuyAura, BuyRank, BuyPerk, BuyEgg,
         EquipBlade, EquipEnergy, EquipAura, EvolveAll, Evolve, EquipPet,
         EquipBest, UnequipAllPets, Collect, Codes
-    RE  UnlockWorld, TelePets, Setting, Wheel, FinishSpin
+    RE  Throw, HitBoss, UnlockWorld, TelePets, Setting, Wheel, FinishSpin
 
-Throwing is not a remote: the server throws when the equipped Tool activates,
-so auto throwing equips the blade and calls Activate().
+Throwing is RE("Throw", aimPoint, leftHand), where aimPoint is a world position
+the blade is aimed at; the server then broadcasts RE("Throw", aimPoint,
+character, spin, gain, leftHand) back to nearby clients for the visual, and the
+thrower's own client reports boss damage with RE("HitBoss", bossModel) when a
+blade touches a Torso under workspace.Boss with HP > 0.
 
 ## Palette (the look from the screenshot)
 

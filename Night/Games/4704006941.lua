@@ -12,12 +12,12 @@
 --   RE  ("UnlockWorld", n) ("TelePets", cf) ("Setting", "AutoEvolve", bool)
 --   RE  ("HitBoss", bossModel)
 --
--- The throw is server side. The server throws when the equipped Tool activates
--- and then broadcasts RE("Throw", ..., character, ...) to everybody for the
--- visual. Nothing in the client ever fires a throw, so we activate the tool --
--- and watch that broadcast to prove a throw actually happened. Auto Throwing
--- falls through Activate() -> VirtualUser click -> mouse1click until one of
--- them lands, and reports which one worked.
+-- The throw is RE("Throw", aimPoint, leftHand) -- the aim point is a world
+-- position, the server swings the blade from the equipped tool at it, then
+-- broadcasts RE("Throw", aimPoint, character, spin, gain, leftHand) back to
+-- every nearby client for the visual. Auto Throwing fires the remote at a point
+-- it picks (forward, mouse, or a boss) and counts the server's own broadcast as
+-- proof; if a build ever ignores it, it falls back to activating the tool.
 --
 -- Boss damage is reported by the thrower's own client with RE("HitBoss",
 -- torso.Parent) the moment a blade touches a Torso under a model inside
@@ -51,6 +51,7 @@ local D = {
     BossRange = 120,
     KillDelay = 0.2,
     StayInRange = true,
+    Aim = "Forward",
     Egg = "SharpEgg",
     EggDelay = 0.5,
     EggTeleport = true,
@@ -142,6 +143,7 @@ D.Egg = SavedDropdown("RBTSEggName", D.Egg)
 D.EggDelay = SavedSlider("RBTSEggDelay", D.EggDelay)
 D.EggQuantity = SavedSlider("RBTSEggAmount", D.EggQuantity)
 D.ChestDelay = SavedSlider("RBTSChestDelay", D.ChestDelay)
+D.Aim = SavedDropdown("RBTSAim", D.Aim)
 D.Island = SavedDropdown("RBTSIsland", D.Island)
 
 ---------- loop bookkeeping ----------
@@ -215,6 +217,8 @@ end
 ---------- throwing ----------
 -- the server answers every throw with RE("Throw", ..., character, ...), so the
 -- count here is the truth about whether a throw actually left the character.
+
+local NearestBoss
 
 local ThrowInfo = {Count = 0, Last = 0, Method = "none"}
 
@@ -305,20 +309,57 @@ local function TryNativeClick(Tool)
     return false
 end
 
-local function ThrowOnce()
+local function AimPoint()
+    local Char, Root = Character()
+    if not Root then
+        return nil
+    end
+
+    if D.Aim == "Mouse" then
+        local Ok, Hit = pcall(function()
+            return lp:GetMouse().Hit
+        end)
+        if Ok and Hit then
+            return Hit.Position
+        end
+    elseif D.Aim == "Boss" then
+        local Boss = NearestBoss(D.BossRange)
+        if Boss then
+            return Boss.Torso.Position
+        end
+    end
+
+    local Look = Root.CFrame.LookVector
+    local Flat = Vector3.new(Look.X, 0, Look.Z)
+    if Flat.Magnitude < 0.01 then
+        Flat = Vector3.new(0, 0, -1)
+    end
+    return Root.Position + Flat.Unit * 120
+end
+
+local function ThrowAt(Target)
+    if not Target then
+        return false
+    end
+
+    local Before = ThrowInfo.Count
+    Fire("Throw", Target, false)
+    task.wait(0.08)
+    if ThrowInfo.Count > Before then
+        ThrowInfo.Method = "RE Throw"
+        return true
+    end
+
+    -- a build that does not take the remote still activates the tool
     local Tool = EquippedTool()
     if not Tool then
         return false
     end
-
-    -- once a method has produced a throw the server accepted, lead with it so a
-    -- running loop never turns into a click storm
-    if ThrowInfo.Method == "VirtualUser click" then
-        return TryClick(Tool) or TryActivate(Tool) or TryNativeClick(Tool)
-    elseif ThrowInfo.Method == "mouse1click" then
-        return TryNativeClick(Tool) or TryActivate(Tool) or TryClick(Tool)
-    end
     return TryActivate(Tool) or TryClick(Tool) or TryNativeClick(Tool)
+end
+
+local function ThrowOnce()
+    return ThrowAt(AimPoint())
 end
 
 ---------- selling ----------
@@ -429,7 +470,7 @@ local function BossList()
     return List
 end
 
-local function NearestBoss(Range)
+function NearestBoss(Range)
     local _, Root = Character()
     if not Root then
         return nil
@@ -649,7 +690,7 @@ local tabs = {
 
 local AutoThrowing = tabs.Autofarm.Functions.NewModule({
     Name = "Auto Throwing",
-    Description = "Activates the equipped blade, falls back to a click",
+    Description = "Fires RE(\"Throw\", aim point, false) at your chosen aim",
     Icon = "rbxassetid://137816060476796",
     Flag = "RBTSAutoThrow",
     Callback = function(self, Enabled)
@@ -678,6 +719,23 @@ AutoThrowing.Functions.Settings.Slider({
     end
 })
 
+AutoThrowing.Functions.Settings.Dropdown({
+    Name = "Aim",
+    Description = "Where the blade is thrown",
+    Options = {"Forward", "Mouse", "Boss"},
+    Default = "Forward",
+    SelectLimit = 1,
+    Flag = "RBTSAim",
+    Callback = function(self, Value)
+        if type(Value) == "table" then
+            Value = Value[1]
+        end
+        if type(Value) == "string" then
+            D.Aim = Value
+        end
+    end
+})
+
 AutoThrowing.Functions.Settings.Button({
     Name = "Test Throw",
     Description = "Tries every throw method and says which one landed",
@@ -685,14 +743,12 @@ AutoThrowing.Functions.Settings.Button({
     Callback = function()
         local Before = ThrowInfo.Count
         local Tool = EquippedTool()
-        if not Tool then
-            Notify.Send({Description = "No blade in your character or backpack", Duration = 6})
-            return
-        end
         ThrowOnce()
         task.wait(0.4)
         if ThrowInfo.Count > Before then
             Notify.Send({Description = "Throw landed with " .. tostring(ThrowInfo.Method), Duration = 6})
+        elseif not Tool then
+            Notify.Send({Description = "No throw, and no blade was found equipped or in the backpack", Duration = 8})
         else
             Notify.Send({Description = "No throw came back from the server", Duration = 6})
         end
@@ -912,7 +968,7 @@ local BossFarm = tabs.Bosses.Functions.NewModule({
                     return
                 end
                 StandOnBoss(Boss)
-                ThrowOnce()
+                ThrowAt(Boss.Torso.Position)
                 Fire("HitBoss", Boss.Model)
             end, function()
                 return D.BossDelay
@@ -1012,7 +1068,7 @@ local AuraThrow = tabs.Bosses.Functions.NewModule({
                         Root.CFrame = CFrame.new(Root.Position, Boss.Torso.Position)
                     end
                 end
-                ThrowOnce()
+                ThrowAt(Boss.Torso.Position)
                 Fire("HitBoss", Boss.Model)
             end, function()
                 return D.BossDelay
