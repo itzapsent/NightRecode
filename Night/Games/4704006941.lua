@@ -22,6 +22,10 @@
 -- Boss damage is reported by the thrower's own client with RE("HitBoss",
 -- torso.Parent) the moment a blade touches a Torso under a model inside
 -- workspace.Boss with HP > 0. Firing it directly is tried as the exploit.
+--
+-- Nothing here moves the character. SellPower, BuyEgg, Collect and HitBoss all
+-- take the instance they act on, so every feature works from wherever the player
+-- is standing.
 
 local Night = getgenv().Night
 local Dashboard = Night.Assets.Dashboard
@@ -49,15 +53,11 @@ local D = {
     BossDelay = 0,
     BossRange = 120,
     KillDelay = 0,
-    StayInRange = true,
     Aim = "Forward",
     Egg = "SharpEgg",
     EggDelay = 0,
-    EggTeleport = false,
     EggQuantity = 5,
     ChestDelay = 0,
-    ChestTeleport = true,
-    Island = "Island 1",
 }
 
 ---------- robux prompts ----------
@@ -143,7 +143,6 @@ D.EggDelay = SavedSlider("RBTSEggDelay2", D.EggDelay)
 D.EggQuantity = SavedSlider("RBTSEggAmount", D.EggQuantity)
 D.ChestDelay = SavedSlider("RBTSChestDelay2", D.ChestDelay)
 D.Aim = SavedDropdown("RBTSAim", D.Aim)
-D.Island = SavedDropdown("RBTSIsland", D.Island)
 
 ---------- loop bookkeeping ----------
 
@@ -398,92 +397,25 @@ function NearestBoss(Range)
     return Best, BestDistance
 end
 
-local function StandOnBoss(Boss)
-    local _, Root = Character()
-    if not Root or not Boss then
-        return false
-    end
-    if (Root.Position - Boss.Torso.Position).Magnitude > 8 then
-        Root.CFrame = CFrame.new(Boss.Torso.Position + Vector3.new(0, 4, 0))
-        task.wait()
-    end
-    Root.CFrame = CFrame.new(Root.Position, Boss.Torso.Position)
-    return true
-end
-
 ---------- eggs ----------
 
-local EggFallback = {
+-- Exact order of ReplicatedStorage.Eggs, which is the order the eggs sit in
+-- across the islands. Read once out of the game's own tree; never sorted, never
+-- filtered by what has streamed into workspace (that is what showed three).
+local EggOrder = {
     "BasicEgg", "MoonEgg", "DirtEgg", "TreeEgg", "AquaEgg", "LavaEgg",
     "FrozenEgg", "CyberEgg", "CandyEgg", "SharpEgg", "ElectricEgg",
     "RadioactiveEgg", "BlossomEgg", "PlasmaEgg", "DemonEgg", "MonochromeEgg",
     "AngelicEgg", "CrystalEgg", "AncientEgg", "GlitchEgg", "SteampunkEgg",
     "ToxicPotion", "SuperEgg", "SpookyEgg", "AbstractEgg", "FutureEgg",
-    "SpaceEgg", "MoneyBag",
+    "SpaceEgg", "MoneyBag", "Tree", "Tree2", "IceEgg",
 }
 
--- ReplicatedStorage.Eggs is the game's own catalog and is fully replicated, so
--- every egg is here from the first frame. workspace.Eggs only streams in the few
--- islands you are near, which is why the menu used to show three.
-local function EggCatalog()
-    for _, Folder in {rep:FindFirstChild("Eggs"), ws:FindFirstChild("Eggs")} do
-        if Folder then
-            local Count = 0
-            for _, Egg in Folder:GetChildren() do
-                if Egg:FindFirstChild("Cost") or Egg:FindFirstChild("Egg") then
-                    Count = Count + 1
-                end
-            end
-            if Count > 0 then
-                return Folder
-            end
-        end
-    end
-    return nil
-end
-
-local function EggFolder()
-    return ws:FindFirstChild("Eggs")
-end
-
 local function EggNames()
-    local Seen, List = {}, {}
-    local Catalog = EggCatalog()
-    if Catalog then
-        for _, Egg in Catalog:GetChildren() do
-            if not Seen[Egg.Name] then
-                Seen[Egg.Name] = true
-                table.insert(List, Egg.Name)
-            end
-        end
-    end
-    if #List == 0 then
-        for _, Name in EggFallback do
-            if not Seen[Name] then
-                Seen[Name] = true
-                table.insert(List, Name)
-            end
-        end
-    end
-    return List
-end
-
-local function EggPart(Name)
-    local Folder = EggFolder()
-    local Egg = Folder and Folder:FindFirstChild(Name)
-    return Egg and Egg:FindFirstChild("Egg") or nil
+    return EggOrder
 end
 
 local function HatchOnce()
-    local Part = EggPart(D.Egg)
-    if D.EggTeleport and Part then
-        local _, Root = Character()
-        if Root and (Root.Position - Part.Position).Magnitude > 12 then
-            Root.CFrame = CFrame.new(Part.Position + Vector3.new(0, 5, 0))
-            task.wait()
-        end
-    end
-
     local First = Invoke("BuyEgg", D.Egg)
     if type(First) == "number" then
         return First * 2 + 0.1
@@ -508,62 +440,13 @@ local function Chests()
     return List
 end
 
-local function CollectOnce(Teleport)
+local function CollectOnce()
     local Done = 0
     for _, Chest in Chests() do
-        if Teleport then
-            local _, Root = Character()
-            if Root then
-                Root.CFrame = CFrame.new(Chest.Top.Position + Vector3.new(0, 5, 0))
-                task.wait()
-            end
-        end
         Invoke("Collect", Chest.Name)
         Done = Done + 1
     end
     return Done
-end
-
----------- islands ----------
-
-local function IslandPads()
-    local Ignore = ws:FindFirstChild("Ignore")
-    return Ignore and Ignore:FindFirstChild("Teleport")
-end
-
-local function IslandList()
-    local List = {}
-    local Pads = IslandPads()
-    if Pads then
-        for _, Pad in Pads:GetChildren() do
-            if tonumber(Pad.Name) then
-                table.insert(List, "Island " .. Pad.Name)
-            end
-        end
-    end
-    if #List == 0 then
-        for Index = 1, 27 do
-            table.insert(List, "Island " .. Index)
-        end
-    end
-    table.sort(List, function(A, B)
-        return (tonumber(string.match(A, "%d+")) or 0) < (tonumber(string.match(B, "%d+")) or 0)
-    end)
-    return List
-end
-
-local function GoToIsland(Name)
-    local Index = tonumber(string.match(tostring(Name), "%d+"))
-    local Pads = IslandPads()
-    local Pad = Pads and Index and Pads:FindFirstChild(tostring(Index))
-    local Goal = Pad and Pad:FindFirstChild("Goal")
-    local _, Root = Character()
-    if not Goal or not Root then
-        return false
-    end
-    Root.CFrame = Goal.Value
-    Fire("TelePets", Goal.Value)
-    return true
 end
 
 ---------- pets ----------
@@ -891,7 +774,6 @@ local BossFarm = tabs.Bosses.Functions.NewModule({
                 if not Boss then
                     return
                 end
-                StandOnBoss(Boss)
                 ThrowAt(Boss.Torso.Position)
                 Fire("HitBoss", Boss.Model)
             end, function()
@@ -983,14 +865,6 @@ local AuraThrow = tabs.Bosses.Functions.NewModule({
                 if not Boss then
                     return
                 end
-                if D.StayInRange then
-                    StandOnBoss(Boss)
-                else
-                    local _, Root = Character()
-                    if Root then
-                        Root.CFrame = CFrame.new(Root.Position, Boss.Torso.Position)
-                    end
-                end
                 ThrowAt(Boss.Torso.Position)
                 Fire("HitBoss", Boss.Model)
             end, function()
@@ -998,29 +872,6 @@ local AuraThrow = tabs.Bosses.Functions.NewModule({
             end)
         else
             StopLoop("AuraThrow")
-        end
-    end
-})
-
-AuraThrow.Functions.Settings.MiniToggle({
-    Name = "Stand On Boss",
-    Description = "Teleports onto the boss instead of throwing from range",
-    Default = true,
-    Flag = "RBTSBossStand",
-    Callback = function(self, Enabled)
-        D.StayInRange = Enabled
-    end
-})
-
-AuraThrow.Functions.Settings.Button({
-    Name = "Teleport To Boss",
-    Description = "Jump onto the nearest live boss",
-    Flag = "RBTSBossTP",
-    Callback = function()
-        local Boss = NearestBoss(math.huge)
-        local _, Root = Character()
-        if Boss and Root then
-            Root.CFrame = CFrame.new(Boss.Torso.Position + Vector3.new(0, 4, 0))
         end
     end
 })
@@ -1161,16 +1012,6 @@ Hatch.Functions.Settings.Slider({
     end
 })
 
-Hatch.Functions.Settings.MiniToggle({
-    Name = "Teleport To Egg",
-    Description = "Stand on the egg before buying",
-    Default = false,
-    Flag = "RBTSEggTP",
-    Callback = function(self, Enabled)
-        D.EggTeleport = Enabled
-    end
-})
-
 Hatch.Functions.Settings.Button({
     Name = "Hatch Now",
     Description = "Buy the selected egg as often as the amount says",
@@ -1186,19 +1027,6 @@ Hatch.Functions.Settings.Button({
     end
 })
 
-Hatch.Functions.Settings.Button({
-    Name = "Go To Egg",
-    Description = "Teleport to the selected egg",
-    Flag = "RBTSEggGo",
-    Callback = function()
-        local Part = EggPart(D.Egg)
-        local _, Root = Character()
-        if Part and Root then
-            Root.CFrame = CFrame.new(Part.Position + Vector3.new(0, 5, 0))
-        end
-    end
-})
-
 ---------- extra ----------
 
 local ChestsModule = tabs.Extra.Functions.NewModule({
@@ -1209,7 +1037,7 @@ local ChestsModule = tabs.Extra.Functions.NewModule({
     Callback = function(self, Enabled)
         if Enabled then
             StartLoop("Chests", function()
-                CollectOnce(D.ChestTeleport)
+                CollectOnce()
             end, function()
                 return D.ChestDelay
             end)
@@ -1229,45 +1057,6 @@ ChestsModule.Functions.Settings.Slider({
     Flag = "RBTSChestDelay2",
     Callback = function(self, Value)
         D.ChestDelay = tonumber(Value) or D.ChestDelay
-    end
-})
-
-ChestsModule.Functions.Settings.MiniToggle({
-    Name = "Teleport To Chest",
-    Description = "Walk onto each chest before collecting",
-    Default = true,
-    Flag = "RBTSChestTP",
-    Callback = function(self, Enabled)
-        D.ChestTeleport = Enabled
-    end
-})
-
-local TeleportModule = tabs.Extra.Functions.NewModule({
-    Name = "Teleport To Island",
-    Description = "Uses the game's own teleport pads",
-    Icon = "rbxassetid://72575228899700",
-    Flag = "RBTSTeleport",
-    Callback = function(self, Enabled)
-        if Enabled then
-            GoToIsland(D.Island)
-        end
-    end
-})
-
-TeleportModule.Functions.Settings.Dropdown({
-    Name = "Island",
-    Description = "Where the teleport goes",
-    Options = IslandList(),
-    Default = "Island 1",
-    SelectLimit = 1,
-    Flag = "RBTSIsland",
-    Callback = function(self, Value)
-        if type(Value) == "table" then
-            Value = Value[1]
-        end
-        if type(Value) == "string" then
-            D.Island = Value
-        end
     end
 })
 
