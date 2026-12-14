@@ -3391,10 +3391,20 @@ do
             local function ApplyHeaderSize(Open)
                 local Target = UDim2.new(1, 0, 0, Open and 150 or 65)
                 if Night.Config.UI.Anim ~= false then
-                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = Target}):Play()
+                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target}):Play()
                 else
                     ModuleData.Objects.Module.Size = Target
                 end
+            end
+
+            local function FadeOutHide(Obj, Props)
+                local Tween = TweenService:Create(Obj, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), Props)
+                Tween.Completed:Connect(function(State)
+                    if State == Enum.PlaybackState.Completed then
+                        Obj.Visible = false
+                    end
+                end)
+                Tween:Play()
             end
 
             local function MeasureSettings()
@@ -3496,12 +3506,23 @@ do
                 SettingsClip.AutomaticSize = Enum.AutomaticSize.None
                 SettingsClip.Size = UDim2.new(1, 0, 0, math.max(SettingsClip.AbsoluteSize.Y, 0))
                 if Night.Config.UI.Anim ~= false then
-                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 0)})
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 0)})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and not ModuleData.Data.SettingsOpen then
                             SettingsClip.Visible = false
                         end
                     end)
+                    TweenService:Create(ModuleSettings, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, -8)}):Play()
+                    for i, v in ModuleData.Settings do
+                        local Main = v.Objects and v.Objects.MainInstance
+                        if Main and Main.Visible then
+                            TweenService:Create(Main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1}):Play()
+                            local Stroke = Main:FindFirstChildOfClass("UIStroke")
+                            if Stroke then
+                                TweenService:Create(Stroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
+                            end
+                        end
+                    end
                     Tween:Play()
                 else
                     SettingsClip.Size = UDim2.new(1, 0, 0, 0)
@@ -3536,8 +3557,8 @@ do
                 if ModuleData.Data.SettingsOpen then
                     ModuleData.Functions.SetSettingsOpen(false)
                     DropOpen = false
-                    DescriptionText.Visible = false
-                    SettingsButton.Visible = false
+                    FadeOutHide(DescriptionText, {TextTransparency = 1})
+                    FadeOutHide(SettingsButton, {TextTransparency = 1, BackgroundTransparency = 1})
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
                     end
@@ -3559,8 +3580,8 @@ do
                     Requirements.Position = UDim2.new(0.5, 0, 1, 2)
                     TweenService:Create(Requirements, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2)}):Play()
                 else
-                    DescriptionText.Visible = false
-                    SettingsButton.Visible = false
+                    FadeOutHide(DescriptionText, {TextTransparency = 1})
+                    FadeOutHide(SettingsButton, {TextTransparency = 1, BackgroundTransparency = 1})
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
                     end
