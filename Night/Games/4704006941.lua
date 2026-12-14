@@ -354,16 +354,42 @@ local function AimPoint()
     return Mine.Position + Flat.Unit * 120
 end
 
--- No waiting on the server answer, no cooldown between throws: the loop fires one
--- throw per frame and that is the only limit. The server checks you are holding a
--- blade, so there is no client-side gate here to get stuck on.
+local Throws = 0
+
+if RE then
+    table.insert(Night.Connections, RE.OnClientEvent:Connect(function(Verb, _, Who)
+        if Verb == "Throw" and (Who == lp.Character or Who == nil) then
+            Throws = Throws + 1
+        end
+    end))
+end
+
+-- One throw, then wait for the server's Throw broadcast before the next. Firing
+-- blind every frame made the server swap in a fresh blade tool whose Handle had
+-- not replicated yet, and the game's handler died on Tool.Handle (no flying
+-- blade at all). The next throw also waits until the held blade has a Handle.
 local function ThrowOnce()
+    local Char = lp.Character
+    local Tool = Char and Char:FindFirstChildOfClass("Tool")
+    if not Tool then
+        return 0.25
+    end
+    if not Tool:FindFirstChild("Handle") then
+        return 0.02
+    end
+
     local Point = AimPoint()
     if not Point then
         return 0.25
     end
 
+    local Before = Throws
     ThrowAt(Point)
+
+    local Waited = 0
+    while Throws == Before and Waited < 0.25 do
+        Waited = Waited + task.wait()
+    end
 end
 
 
@@ -961,6 +987,89 @@ tabs.Extra.Functions.NewModule({
             end)
         else
             StopLoop("Quests")
+        end
+    end
+})
+
+-- Free gamepasses: the GP booleans are read by the client scripts (DoubleSpeed
+-- walk speed, InfiniteJump, and effects like them), so setting them locally
+-- applies. Reapplied on a loop in case anything resets them.
+tabs.Extra.Functions.NewModule({
+    Name = "Free Gamepasses",
+    Description = "Sets every gamepass boolean to true locally",
+    Icon = "rbxassetid://116522046546969",
+    Flag = "RBTSFreeGP",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("FreeGP", function()
+                local GP = Data and Data:FindFirstChild("GP")
+                if GP then
+                    for _, Pass in GP:GetChildren() do
+                        if Pass:IsA("BoolValue") then
+                            Pass.Value = true
+                        end
+                    end
+                end
+                return 0.5
+            end)
+        else
+            StopLoop("FreeGP")
+        end
+    end
+})
+
+-- Infinite fly: BodyVelocity hover steered by camera direction and keys.
+local UIS = game:GetService("UserInputService")
+
+tabs.Extra.Functions.NewModule({
+    Name = "Infinite Fly",
+    Description = "Fly with WASD, Space up, LeftCtrl down",
+    Icon = "rbxassetid://116522046546969",
+    Flag = "RBTSFly",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("Fly", function()
+                local Char = lp.Character
+                local RootPart = Char and Char:FindFirstChild("HumanoidRootPart")
+                local Hum = Char and Char:FindFirstChildOfClass("Humanoid")
+                if not RootPart or not Hum or Hum.Health <= 0 then
+                    return 0.1
+                end
+
+                local Vel = RootPart:FindFirstChild("NightFlyVelocity")
+                if not Vel then
+                    Vel = Instance.new("BodyVelocity")
+                    Vel.Name = "NightFlyVelocity"
+                    Vel.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+                    Vel.Parent = RootPart
+                end
+                Hum.PlatformStand = true
+
+                local Cam = ws.CurrentCamera
+                local Move = Vector3.zero
+                if Cam then
+                    if UIS:IsKeyDown(Enum.KeyCode.W) then Move = Move + Cam.CFrame.LookVector end
+                    if UIS:IsKeyDown(Enum.KeyCode.S) then Move = Move - Cam.CFrame.LookVector end
+                    if UIS:IsKeyDown(Enum.KeyCode.D) then Move = Move + Cam.CFrame.RightVector end
+                    if UIS:IsKeyDown(Enum.KeyCode.A) then Move = Move - Cam.CFrame.RightVector end
+                end
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then Move = Move + Vector3.new(0, 1, 0) end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then Move = Move - Vector3.new(0, 1, 0) end
+
+                Vel.Velocity = Move.Magnitude > 0 and Move.Unit * 60 or Vector3.zero
+            end)
+        else
+            StopLoop("Fly")
+            local Char = lp.Character
+            local RootPart = Char and Char:FindFirstChild("HumanoidRootPart")
+            local Vel = RootPart and RootPart:FindFirstChild("NightFlyVelocity")
+            if Vel then
+                Vel:Destroy()
+            end
+            local Hum = Char and Char:FindFirstChildOfClass("Humanoid")
+            if Hum then
+                Hum.PlatformStand = false
+            end
         end
     end
 })
