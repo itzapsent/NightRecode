@@ -16,7 +16,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     Night/Library/Init.lua     286,403 B   UI library, plain, locally modified
     Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
-    Night/Games/4704006941.lua  26,457 B   Blade Throwing Simulator modules, plain
+    Night/Games/4704006941.lua  34,008 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
@@ -60,6 +60,17 @@ every place; the place-id file adds game tabs on top of it.
 
     Night/Games/4704006941.lua   [5000X] Blade Throwing Simulator
                                  Autofarm · Bosses · Pets · Eggs · Extra
+
+Every remote verb in that file was read out of the game's own LocalScripts from
+a saveinstance dump of place 4704006941, not guessed:
+
+    RF  SellPower, BuyBlade, BuyEnergy, BuyAura, BuyRank, BuyPerk, BuyEgg,
+        EquipBlade, EquipEnergy, EquipAura, EvolveAll, Evolve, EquipPet,
+        EquipBest, UnequipAllPets, Collect, Codes
+    RE  UnlockWorld, TelePets, Setting, Wheel, FinishSpin
+
+Throwing is not a remote: the server throws when the equipped Tool activates,
+so auto throwing equips the blade and calls Activate().
 
 ## Palette (the look from the screenshot)
 
