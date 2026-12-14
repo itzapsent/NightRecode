@@ -285,6 +285,27 @@ end
 
 local WarnedNoTool = false
 
+-- The Throw broadcast hides Handle / LeftHandle while the thrown copy is in the
+-- air, and the tool the server hands back is a fresh Tool "Tool" whose Handle has
+-- not replicated yet. Between those two the blade is invisible for a second or
+-- two, which reads as an unequip. Nothing hides a blade in this script, so this
+-- puts the held one back every time the game blanks it.
+task.spawn(function()
+    while getgenv().Night == Night do
+        local Char = lp.Character
+        local Tool = Char and Char:FindFirstChildWhichIsA("Tool")
+        if Tool then
+            for _, Name in ipairs({"Handle", "LeftHandle"}) do
+                local Part = Tool:FindFirstChild(Name)
+                if Part and Part:IsA("BasePart") and Part.Transparency > 0 then
+                    Part.Transparency = 0
+                end
+            end
+        end
+        task.wait(0.15)
+    end
+end)
+
 -- The server answers a throw with the Throw broadcast, and the game's own client
 -- builds the blade, the gain billboard and the trail from that broadcast. Firing
 -- again before it arrives made the blade tool drop and come back every couple of
@@ -343,8 +364,22 @@ local function AimPoint()
     return Mine.Position + Flat.Unit * 120
 end
 
+-- A throw makes the server rebuild the blade tool inside the character, so
+-- throwing at empty air once a second rebuilt it once a second. Only throw when
+-- there is a live boss close enough for the blade to reach it.
+local ThrowReach = 250
+
 local function ThrowOnce()
-    return ThrowPaced(AimPoint())
+    local Boss = NearestBoss(ThrowReach)
+    if not Boss then
+        return 0.25
+    end
+
+    if D.Aim == "Mouse" then
+        return ThrowPaced(AimPoint())
+    end
+
+    return ThrowPaced(Boss.Torso.Position)
 end
 
 ---------- selling ----------
@@ -467,34 +502,6 @@ local function CollectAll()
     if #List == 0 then
         return 1
     end
-end
-
----------- pets ----------
-
-local function PetFolder()
-    return Data and Data:FindFirstChild("Pets")
-end
-
-local function PetCount()
-    local Folder = PetFolder()
-    return Folder and #Folder:GetChildren() or 0
-end
-
--- cheapest pet we own, used as the dupe subject
-local function CheapPet()
-    local Folder = PetFolder()
-    if not Folder then
-        return nil
-    end
-    local Best, BestPower
-    for _, Pet in Folder:GetChildren() do
-        local Power = Pet:FindFirstChild("Power")
-        local Value = Power and Power.Value or 0
-        if not BestPower or Value < BestPower then
-            Best, BestPower = Pet, Value
-        end
-    end
-    return Best
 end
 
 ---------- tabs ----------
@@ -643,10 +650,10 @@ local function BuyModule(Name, Description, Flag, Verb, Arg, DelayKey, DelayFlag
                     local Blades = Verb == "BuyBlade" and Stat("Blades") or nil
                     local Ok = Arg ~= nil and Invoke(Verb, Arg) or Invoke(Verb)
                     if Ok == nil or Ok == false then
-                        return 0.4
+                        return 2
                     end
                     if Blades and Stat("Blades") == Blades then
-                        return 0.4
+                        return 2
                     end
                 end, function()
                     return D[DelayKey]
@@ -935,49 +942,6 @@ Chests.Functions.Settings.Slider({
     end
 })
 
--- MultiSell is handed an array of pet instances and the server pays per entry
--- while removing the pets it was given. Sending one instance many times is the
--- dupe: either it pays for every copy, or it refuses. The notification says
--- which, so this stays a probe instead of a blind loop.
-tabs.Extra.Functions.NewModule({
-    Name = "Dupe Pets (MultiSell)",
-    Description = "Sends the same pet 25 times in one sell and reports the coins",
-    Icon = "rbxassetid://123989691251374",
-    Flag = "RBTSDupePets",
-    Callback = function(self, Enabled)
-        if Enabled then
-            StartLoop("DupePets", function()
-                local Pet = CheapPet()
-                if not Pet then
-                    return 2
-                end
-
-                local List = {}
-                for Index = 1, 25 do
-                    List[Index] = Pet
-                end
-
-                local Before = Stat("Coins")
-                local Ok, Sold, Gain = Invoke("MultiSell", List)
-                local After = Stat("Coins")
-
-                if After > Before then
-                    Notify.Send({
-                        Description = "MultiSell paid " .. tostring(After - Before) .. " coins, server said " .. tostring(Sold) .. " pets for " .. tostring(Gain),
-                        Duration = 8
-                    })
-                else
-                    Notify.Send({Description = "MultiSell refused: " .. tostring(Ok) .. " / " .. tostring(Sold), Duration = 8})
-                end
-
-                return 2
-            end)
-        else
-            StopLoop("DupePets")
-        end
-    end
-})
-
 -- the four quest claims are bare FireServer calls with no arguments and the
 -- reward is a permanent speed tier. If the server only looks at the stat and not
 -- at a claimed flag, this climbs without ever farming.
@@ -1012,37 +976,6 @@ tabs.Extra.Functions.NewModule({
             end)
         else
             StopLoop("Quests")
-        end
-    end
-})
-
--- Evolve takes a pet instance and turns five matching ones into the evolved pet.
--- Sending a pet we do not have five of shows whether the server trusts the
--- instance it was handed or re-checks the inventory.
-tabs.Extra.Functions.NewModule({
-    Name = "Evolve Probe",
-    Description = "Evolves the cheapest pet once and reports the result",
-    Icon = "rbxassetid://123989691251374",
-    Flag = "RBTSEvolveProbe",
-    Callback = function(self, Enabled)
-        if Enabled then
-            StartLoop("EvolveProbe", function()
-                local Pet = CheapPet()
-                if not Pet then
-                    return 2
-                end
-                local Before = PetCount()
-                local Ok = Invoke("Evolve", Pet)
-                task.wait(0.2)
-                local After = PetCount()
-                Notify.Send({
-                    Description = "Evolve -> " .. tostring(Ok) .. " | pets " .. Before .. " -> " .. After,
-                    Duration = 8
-                })
-                return 3
-            end)
-        else
-            StopLoop("EvolveProbe")
         end
     end
 })
