@@ -14,8 +14,9 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     example.lua        minimal script using the lib
     Night/Loader.luau         8,063 B   bootstrap, plain
     Night/Library/Init.lua     286,403 B   UI library, plain, locally modified
-    Night/Games/Universal.lua   82,340 B   universal game modules, plain
+    Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
+    Night/Games/4704006941.lua  26,457 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
@@ -50,6 +51,15 @@ Only file still obfuscated — it was Luraph-protected on its single commit
 (e8d5aba, 2025-06-01), so no plain source exists. Universal.lua fetches it at
 runtime from raw.githubusercontent.com/itzapsent/NightRecode/.../Games/Shader.lua,
 so the local copy is archival. Delete it if you want a 100% readable tree.
+
+## Game files
+
+The loader calls `Assets.Main.Load(game.PlaceId)`, which reads
+`Night/Games/<placeId>.lua` (local file first, then GitHub). Universal runs for
+every place; the place-id file adds game tabs on top of it.
+
+    Night/Games/4704006941.lua   [5000X] Blade Throwing Simulator
+                                 Autofarm · Bosses · Pets · Eggs · Extra
 
 ## Palette (the look from the screenshot)
 

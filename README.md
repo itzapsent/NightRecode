@@ -28,5 +28,14 @@ This project aims to provide a single script for all your needs. UI design is fr
 > You can become enable the a contributor and get **FREE** premium access by good contributions!<br /><br />
 > If this script is helpful to you, please click `⭐ Star` in the upper right corner of the page to support it, thank you!
 
+## Supported games
+
+| place id | game | tabs |
+|---|---|---|
+| 4704006941 | [5000X] Blade Throwing Simulator | Autofarm, Bosses, Pets, Eggs, Extra |
+
+A game file only loads in its own place id; the Home tab, settings page and the
+universal tabs are always there.
+
 ## Documentation
 You can check out the documentation [here](docs.md).
