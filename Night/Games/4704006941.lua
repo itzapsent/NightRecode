@@ -413,22 +413,7 @@ end
 -- buying does not equip. the game equips with EquipBlade(index), so after a buy
 -- the highest owned blade is put on, which is what keeps the new weapon in hand.
 
-local EquippedFor = 0
 
-local function EquipBestBlade()
-    local Owned = Stat("Blades")
-    if Owned <= 0 or EquippedFor == Owned then
-        return
-    end
-    -- already holding a blade: never call EquipBlade again, that is what made the
-    -- hotbar flip between equipped and unequipped
-    if HasTool() then
-        EquippedFor = Owned
-        return
-    end
-    Invoke("EquipBlade", Owned)
-    EquippedFor = Owned
-end
 
 ---------- eggs ----------
 
@@ -447,9 +432,13 @@ local EggOrder = {
 local function HatchOnce()
     -- the server answers a number when you are too fast; that is its limit, so
     -- wait exactly as long as it asks and not a millisecond longer
+    -- the game's own code waits the number it gets back times two plus a tenth
+    -- of a second, which is why hatching felt dead. the server is the one that
+    -- decides when the next egg is allowed, so we just ask again right away and
+    -- take whichever answer is not "too fast"
     local Answer = Invoke("BuyEgg", D.Egg)
     if type(Answer) == "number" then
-        return Answer * 2 + 0.1
+        return 0.05
     end
     return D.HatchDelay
 end
@@ -647,16 +636,17 @@ local function BuyModule(Name, Description, Flag, Verb, Arg, DelayKey, DelayFlag
         Flag = Flag,
         Callback = function(self, Enabled)
             if Enabled then
-                if Verb == "BuyBlade" then
-                    EquipBestBlade()
-                end
                 StartLoop(Flag, function()
+                    -- nothing bought means the shop had nothing affordable. calling
+                    -- again and again made the server rebuild the blade tool every
+                    -- second, which is the requip he kept seeing
+                    local Blades = Verb == "BuyBlade" and Stat("Blades") or nil
                     local Ok = Arg ~= nil and Invoke(Verb, Arg) or Invoke(Verb)
                     if Ok == nil or Ok == false then
                         return 0.4
                     end
-                    if Verb == "BuyBlade" then
-                        EquipBestBlade()
+                    if Blades and Stat("Blades") == Blades then
+                        return 0.4
                     end
                 end, function()
                     return D[DelayKey]
@@ -722,10 +712,6 @@ local BossFarm = tabs.Bosses.Functions.NewModule({
                 end
                 for _, Boss in List do
                     Fire("HitBoss", Boss.Model)
-                end
-                local Boss = NearestBoss(math.huge)
-                if Boss then
-                    ThrowPaced(Boss.Torso.Position)
                 end
             end, function()
                 return D.BossDelay
