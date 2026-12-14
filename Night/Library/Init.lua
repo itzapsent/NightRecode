@@ -3271,17 +3271,21 @@ do
             local DropOpen = false
             local db = false
 
-            local function ApplyHeaderSize(Open)
+            local function AnimDuration(Height)
+                return math.clamp((Height or 0) * 0.0006, 0.28, 0.65)
+            end
+
+            local function ApplyHeaderSize(Open, Duration)
                 local Target = UDim2.new(1, 0, 0, Open and 150 or 65)
                 if Night.Config.UI.Anim ~= false then
-                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target}):Play()
+                    TweenService:Create(ModuleData.Objects.Module, TweenInfo.new(Duration or 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target}):Play()
                 else
                     ModuleData.Objects.Module.Size = Target
                 end
             end
 
-            local function FadeOutHide(Obj, Props)
-                local Tween = TweenService:Create(Obj, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), Props)
+            local function FadeOutHide(Obj, Props, Duration)
+                local Tween = TweenService:Create(Obj, TweenInfo.new(Duration or 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), Props)
                 Tween.Completed:Connect(function(State)
                     if State == Enum.PlaybackState.Completed then
                         Obj.Visible = false
@@ -3360,18 +3364,20 @@ do
                 SettingsClip.Size = UDim2.new(1, 0, 0, 0)
                 FadeSettings()
 
+                local Duration = AnimDuration(MeasureSettings())
+
                 -- body slides down a touch while the clip opens, so the motion is
                 -- readable even on a module with a single short setting
                 if Night.Config.UI.Anim ~= false then
                     ModuleSettings.Position = UDim2.fromOffset(0, -10)
-                    TweenService:Create(ModuleSettings, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, 0)}):Play()
+                    TweenService:Create(ModuleSettings, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, 0)}):Play()
                 else
                     ModuleSettings.Position = UDim2.fromOffset(0, 0)
                 end
 
                 local Target = UDim2.new(1, 0, 0, MeasureSettings())
                 if Night.Config.UI.Anim ~= false then
-                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target})
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Target})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and ModuleData.Data.SettingsOpen then
                             SettingsClip.AutomaticSize = Enum.AutomaticSize.Y
@@ -3385,24 +3391,25 @@ do
             end
 
             local function CloseSettings()
+                local Duration = AnimDuration(SettingsClip.AbsoluteSize.Y)
                 ModuleSettings.Position = UDim2.fromOffset(0, 0)
                 SettingsClip.AutomaticSize = Enum.AutomaticSize.None
                 SettingsClip.Size = UDim2.new(1, 0, 0, math.max(SettingsClip.AbsoluteSize.Y, 0))
                 if Night.Config.UI.Anim ~= false then
-                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 0)})
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, 0)})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and not ModuleData.Data.SettingsOpen then
                             SettingsClip.Visible = false
                         end
                     end)
-                    TweenService:Create(ModuleSettings, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, -8)}):Play()
+                    TweenService:Create(ModuleSettings, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, -8)}):Play()
                     for i, v in ModuleData.Settings do
                         local Main = v.Objects and v.Objects.MainInstance
                         if Main and Main.Visible then
-                            TweenService:Create(Main, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1}):Play()
+                            TweenService:Create(Main, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1}):Play()
                             local Stroke = Main:FindFirstChildOfClass("UIStroke")
                             if Stroke then
-                                TweenService:Create(Stroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
+                                TweenService:Create(Stroke, TweenInfo.new(Duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
                             end
                         end
                     end
@@ -3426,10 +3433,10 @@ do
 
                 if open then
                     DropOpen = true
-                    ApplyHeaderSize(true)
+                    ApplyHeaderSize(true, AnimDuration(MeasureSettings()))
                     OpenSettings()
                 else
-                    ApplyHeaderSize(DropOpen)
+                    ApplyHeaderSize(DropOpen, AnimDuration(SettingsClip.AbsoluteSize.Y))
                     CloseSettings()
                 end
             end
@@ -3440,8 +3447,8 @@ do
                 if ModuleData.Data.SettingsOpen then
                     DropOpen = false
                     ModuleData.Functions.SetSettingsOpen(false)
-                    FadeOutHide(DescriptionText, {TextTransparency = 1})
-                    FadeOutHide(SettingsButton, {TextTransparency = 1, BackgroundTransparency = 1})
+                    FadeOutHide(DescriptionText, {TextTransparency = 1}, AnimDuration(SettingsClip.AbsoluteSize.Y))
+                    FadeOutHide(SettingsButton, {TextTransparency = 1, BackgroundTransparency = 1}, AnimDuration(SettingsClip.AbsoluteSize.Y))
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
                     end
