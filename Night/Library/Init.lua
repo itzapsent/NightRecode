@@ -3496,7 +3496,7 @@ do
                 SettingsClip.AutomaticSize = Enum.AutomaticSize.None
                 SettingsClip.Size = UDim2.new(1, 0, 0, math.max(SettingsClip.AbsoluteSize.Y, 0))
                 if Night.Config.UI.Anim ~= false then
-                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 0)})
+                    local Tween = TweenService:Create(SettingsClip, TweenInfo.new(0.35, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 0)})
                     Tween.Completed:Connect(function(State)
                         if State == Enum.PlaybackState.Completed and not ModuleData.Data.SettingsOpen then
                             SettingsClip.Visible = false
@@ -3535,6 +3535,15 @@ do
                 db = true
                 if ModuleData.Data.SettingsOpen then
                     ModuleData.Functions.SetSettingsOpen(false)
+                    DropOpen = false
+                    DescriptionText.Visible = false
+                    SettingsButton.Visible = false
+                    if not ModuleData.Data.Enabled then
+                        Requirements.Visible = false
+                    end
+                    ApplyHeaderSize(false)
+                    db = false
+                    return
                 end
                 DropOpen = not DropOpen
                 if DropOpen then
@@ -3550,16 +3559,10 @@ do
                     Requirements.Position = UDim2.new(0.5, 0, 1, 2)
                     TweenService:Create(Requirements, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2)}):Play()
                 else
+                    DescriptionText.Visible = false
+                    SettingsButton.Visible = false
                     if not ModuleData.Data.Enabled then
                         Requirements.Visible = false
-                        TweenService:Create(Requirements, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 2)}):Play()
-                    else
-                        TweenService:Create(DescriptionText, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {TextTransparency = 1}):Play()
-                        TweenService:Create(SettingsButton, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {TextTransparency = 1, BackgroundTransparency = 1}):Play()
-                        TweenService:Create(SettingsButtonIcon, TweenInfo.new(0.5, Enum.EasingStyle.Exponential), {ImageTransparency = 1}):Play()
-                        task.wait(0.5)
-                        DescriptionText.Visible = false
-                        SettingsButton.Visible = false
                     end
                 end
                 ApplyHeaderSize(DropOpen)
