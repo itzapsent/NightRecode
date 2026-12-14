@@ -2499,9 +2499,9 @@ do
 
             local GridHeight = 20 + (Rows * Cell) + ((Rows - 1) * Gap) + 2
             Grid.Size = UDim2.new(1, 0, 0, GridHeight)
-            ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 40)
+            ExecCard.Size = UDim2.new(1, -8, 0, GridHeight + 34 + 58)
 
-            local LastMonth = nil
+            local LastMonth = os.date("%b", Start)
             local LastLabelX = -1000
             for Col = 0, Cols - 1 do
                 local WeekStart = DayShift(Start, Col * Rows)
