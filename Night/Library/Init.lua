@@ -243,11 +243,14 @@ do
             return Assets.Stats.Data
         end
 
-        local Data = {Days = {}, Executions = 0, Since = os.time()}
+        local Data = {Days = {}, Executions = 0, Since = os.time(), Version = 2}
         local ok, Loaded = pcall(function()
             return Assets.Config.Load("Stats")
         end)
-        if ok and type(Loaded) == "table" then
+        -- version 1 counted every module toggle as an execution, which inflated
+        -- the number and the heatmap. those numbers cannot be repaired, so drop
+        -- them once and start clean.
+        if ok and type(Loaded) == "table" and tonumber(Loaded.Version) == 2 then
             if type(Loaded.Days) == "table" then
                 Data.Days = Loaded.Days
             end
@@ -272,7 +275,7 @@ do
         return os.date("%Y-%m-%d", Time or os.time())
     end
 
-    -- one call per execution: each inject, each module turned on
+    -- counted once per inject, nowhere else
     Assets.Stats.Record = function(Amount)
         local Data = Assets.Stats.Init()
         local Value = Amount or 1
@@ -3381,9 +3384,6 @@ do
                 if enabled then
                     if not ModuleData.Data.Enabled or override then
                         ModuleData.Data.Enabled = enabled
-                        if save and Assets.Stats then
-                            Assets.Stats.Record(1)
-                        end
                         task.spawn(function()
                             ModuleData.Callback(ModuleData, enabled)
                         end)
@@ -4318,8 +4318,11 @@ do
                 OptionsList.BackgroundTransparency = 1
                 OptionsList.Position = UDim2.fromScale(0.5, 1)
                 OptionsList.Size = UDim2.fromScale(1, 0)
-                OptionsList.ScrollBarThickness = 0
-                OptionsList.ScrollBarImageTransparency = 1
+                OptionsList.ScrollBarThickness = 6
+                OptionsList.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
+                OptionsList.ScrollBarImageTransparency = 0.35
+                OptionsList.ScrollingEnabled = true
+                OptionsList.ElasticBehavior = Enum.ElasticBehavior.Never
                 OptionsList.CanvasSize = UDim2.fromScale(0, 0)
                 OptionsList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 
@@ -4329,7 +4332,20 @@ do
 
                 local OptionsPadding = Instance.new("UIPadding", OptionsList)
                 OptionsPadding.PaddingLeft = UDim.new(0, 13)
+                OptionsPadding.PaddingRight = UDim.new(0, 10)
                 OptionsPadding.PaddingTop = UDim.new(0, -5)
+
+                -- the wheel moves by three rows instead of one, so a 31 egg list
+                -- does not feel like it skips past what you aimed at
+                local WheelCon = OptionsList.InputChanged:Connect(function(Input)
+                    if Input.UserInputType == Enum.UserInputType.MouseWheel then
+                        local Travel = math.max(OptionsList.AbsoluteCanvasSize.Y - OptionsList.AbsoluteSize.Y, 0)
+                        local Next = OptionsList.CanvasPosition.Y - Input.Position.Z * 66
+                        OptionsList.CanvasPosition = Vector2.new(0, math.clamp(Next, 0, Travel))
+                    end
+                end)
+                table.insert(DropdownData.Connections, WheelCon)
+                table.insert(Night.Connections, WheelCon)
 
                 DropdownData.Functions.SetValue = function(NewData: string | {}, Save: boolean)
                     if NewData then
@@ -4480,8 +4496,9 @@ do
                     DropdownData.Data.Opened = not DropdownData.Data.Opened
                     if DropdownData.Data.Opened then
                         local extend = DropdownData.Data.ExtendSize
-                        if extend > 88 then
-                            extend = 88
+                        -- eight rows at a time instead of four
+                        if extend > 176 then
+                            extend = 176
                         end
 
                         TweenService:Create(DropdownData.Objects.MainInstance, TweenInfo.new(0.45, Enum.EasingStyle.Exponential), {Size = UDim2.new(1, 0, 0, 125 + extend)}):Play()
