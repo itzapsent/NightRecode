@@ -1720,44 +1720,51 @@ do
             end
 
             local SearchTween
+            local SearchBusy = false
             local function Search(Text: string)
+                if SearchBusy then
+                    return
+                end
+                SearchBusy = true
+
                 MainSearchBarTextBox.Text = Text
 
                 local Modules = Assets.Functions.GetAllModules()
                 local Buttons = GetAllTabButtons()
                 if Modules and Buttons then
-                    local CheckText = Text:gsub(" ", "") 
+                    local CheckText = Text:gsub(" ", "")
                     if CheckText ~= "" then
                         TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 1}):Play()
                     else
                         TweenService:Create(SearchBarClearScale, TweenInfo.new(0.3), {Scale = 0}):Play()
                     end
 
-                    TweenService:Create(SearchBar, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(0,0,0), BackgroundTransparency = 0.7}):Play()
-                    task.delay(0.3, function()
-                        SearchBarFocusGradient.Enabled = false
-                    end)
-
-                    for i : number,v : TextButton in Buttons do
+                    for i : number, v : TextButton in Buttons do
                         v.Visible = CheckText == "" or v:GetAttribute("Selected") == true
                     end
 
+                    local Needle = Text:lower()
                     for i : string, v in Modules do
-                        if i and typeof(i) == "string" and v and typeof(v) == "table" then
-                            if i:lower():find(Text:lower()) and v.Tab then
-                                if CheckText ~= "" then
+                        if i and typeof(i) == "string" and v and typeof(v) == "table" and v.Tab then
+                            local Hit = i:lower():find(Needle, 1, true) ~= nil
+                                or (v.Name and v.Name:lower():find(Needle, 1, true) ~= nil)
+                            if CheckText ~= "" then
+                                if Hit then
                                     v.Tab.Objects.DashBoardButton.Visible = true
-                                    v.Tab.Functions.Search(Text:lower())
-                                else
-                                    v.Tab.Functions.Search("")
                                 end
+                                v.Tab.Functions.Search(Needle)
+                            else
+                                v.Tab.Functions.Search("")
                             end
                         end
                     end
                 end
+
+                SearchBusy = false
             end
 
-            table.insert(Night.Connections, MainSearchBarTextBox.Focused:Connect(function()  
+            
+table.insert(Night.Connections, MainSearchBarTextBox.Focused:Connect(function()  
                 SearchBarFocusGradient.Enabled = true
                 SearchTween = TweenService:Create(SearchBarFocusGradient, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, math.huge, true), {Offset = Vector2.new(.5, 0)})
                 SearchTween:Play()
@@ -1765,16 +1772,23 @@ do
                 TweenService:Create(SearchBar, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(255,255,255), BackgroundTransparency = 0}):Play()
             end))
 
-            table.insert(Night.Connections, MainSearchBarTextBox.FocusLost:Connect(function()  
+            table.insert(Night.Connections, MainSearchBarTextBox.FocusLost:Connect(function()
                 Search(MainSearchBarTextBox.Text)
+                TweenService:Create(SearchBar, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(0,0,0), BackgroundTransparency = 0.7}):Play()
                 task.delay(0.3, function()
+                    SearchBarFocusGradient.Enabled = false
                     if SearchTween then
                         SearchTween:Cancel()
                     end
                 end)
             end))
 
-            table.insert(Night.Connections, SearchBarClear.MouseButton1Click:Connect(function()
+            table.insert(Night.Connections, MainSearchBarTextBox:GetPropertyChangedSignal("Text"):Connect(function()
+                Search(MainSearchBarTextBox.Text)
+            end))
+
+            
+table.insert(Night.Connections, SearchBarClear.MouseButton1Click:Connect(function()
                 Search("")
                 TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 0}):Play()
             end))
@@ -3017,12 +3031,10 @@ do
 
         tab.Functions.Search = function(result : string)
             MainSearchBarTextBox.Text = result
-            for i,v in tab.Modules do
+            for i, v in tab.Modules do
                 local Object = v.Objects.RowHolder or v.Objects.Module
-                if result == "" then
-                    Object.Visible = true
-                else
-                    Object.Visible = v.Name:lower():find(result:lower()) ~= nil
+                if Object then
+                    Object.Visible = result == "" or v.Name:lower():find(result:lower(), 1, true) ~= nil
                 end
             end
         end
@@ -3090,6 +3102,17 @@ do
         end)
         table.insert(tab.Connections, searchfocuscon)
         table.insert(Night.Connections, searchfocuscon)
+
+        local searchtextcon = MainSearchBarTextBox:GetPropertyChangedSignal("Text"):Connect(function()
+            tab.Functions.Search(MainSearchBarTextBox.Text)
+            if MainSearchBarTextBox.Text ~= "" then
+                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 1}):Play()
+            else
+                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.3), {Scale = 0}):Play()
+            end
+        end)
+        table.insert(tab.Connections, searchtextcon)
+        table.insert(Night.Connections, searchtextcon)
 
         tab.Functions.NewModule = function(data)
             local ModuleData = {
