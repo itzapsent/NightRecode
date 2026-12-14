@@ -279,7 +279,8 @@ local function TryClick(Tool)
         local Point = Camera and Camera.ViewportSize or Vector2.new(512, 512)
         local VirtualUser = game:GetService("VirtualUser")
         VirtualUser:CaptureController()
-        VirtualUser:ClickButton1(Vector2.new(Point.X / 2, Point.Y / 2))
+        -- bottom left, clear of the Night window and of the game's own buttons
+        VirtualUser:ClickButton1(Vector2.new(40, math.max(Point.Y - 40, 40)))
     end)
     task.wait(0.06)
     if ThrowInfo.Count > Before then
