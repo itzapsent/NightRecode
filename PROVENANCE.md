@@ -12,11 +12,11 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     PROVENANCE.md      this file
     UI-LIB.md          API reference for the UI library
     example.lua        minimal script using the lib
-    Night/Loader.luau         8,063 B   bootstrap, plain
-    Night/Library/Init.lua     286,403 B   UI library, plain, locally modified
+    Night/Loader.luau         8,386 B   bootstrap, plain
+    Night/Library/Init.lua     286,304 B   UI library, plain, locally modified
     Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
-    Night/Games/4704006941.lua  34,008 B   Blade Throwing Simulator modules, plain
+    Night/Games/4704006941.lua  45,127 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
@@ -37,6 +37,12 @@ every widget are upstream code.
     * floating-tab draggable overlay and the blurred TabBackground overlay removed
       (window drag, resize, minimise, fullscreen and the toggle keybind unchanged)
     * per-tab drag positions are no longer saved or restored
+    * Home tab built in the library (account card + execution heatmap), so it
+      exists in every game and is selected on load
+    * compact header band: the page title sits 6 px from the top, the window
+      buttons moved into that band, and both columns start right under the
+      title instead of below a fixed 60 px inset
+    * the vertical rule between the rail and the content panel is gone
 
 ## Removed (game-specific, not needed for UI work)
 
@@ -55,8 +61,9 @@ so the local copy is archival. Delete it if you want a 100% readable tree.
 ## Game files
 
 The loader calls `Assets.Main.Load(game.PlaceId)`, which reads
-`Night/Games/<placeId>.lua` (local file first, then GitHub). Universal runs for
-every place; the place-id file adds game tabs on top of it.
+`Night/Games/<placeId>.lua` (local file first, then GitHub). Home is built into
+the library, so every place gets it. Universal.lua is only loaded when the place
+has no file of its own, so a game's tabs are never mixed with the universal ones.
 
     Night/Games/4704006941.lua   [5000X] Blade Throwing Simulator
                                  Autofarm · Bosses · Pets · Eggs · Extra

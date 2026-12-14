@@ -65,6 +65,22 @@ do
         end
         return "error"
     end
+    Assets.Functions.GameFileExists = function(file : string)
+        if isfile("Night/Games/"..file..".lua") then
+            return true
+        end
+        local Body
+        local Ok = pcall(function()
+            Body = http.request({
+                Url = "https://raw.githubusercontent.com/itzapsent/NightRecode/refs/heads/main/Night/Games/"..file..".lua",
+                Method = "GET"
+            }).Body
+        end)
+        if not Ok or type(Body) ~= "string" or Body == "" then
+            return false
+        end
+        return not Body:lower():find("404: not found")
+    end
     Assets.Functions.IsAlive = function(plr: Player)
         plr = plr or LocalPlayer
         if plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
@@ -822,8 +838,8 @@ do
     
         InitInfo.Objects.NavigationButtons = Instance.new("Frame", InitInfo.Objects.MainFrame)
         InitInfo.Objects.NavigationButtons.BackgroundTransparency = 1
-        InitInfo.Objects.NavigationButtons.Position = UDim2.fromScale(0.025, 0.091)
-        InitInfo.Objects.NavigationButtons.Size = UDim2.fromScale(0.074, 0.058)
+        InitInfo.Objects.NavigationButtons.Position = UDim2.fromOffset(18, 6)
+        InitInfo.Objects.NavigationButtons.Size = UDim2.fromOffset(96, 42)
         InitInfo.Objects.NavigationButtons.BorderSizePixel = 0
         local navlist = Instance.new("UIListLayout", InitInfo.Objects.NavigationButtons)
         navlist.Padding = UDim.new(0, 10)
@@ -1581,15 +1597,17 @@ do
         Pagepad.PaddingTop = UDim.new(0, 10)
     
         local Header = Instance.new("TextLabel", PageData.Objects.ActualPage)
+        Header.Name = "PageHeader"
         Header.AnchorPoint = Vector2.new(0.5, 0)
         Header.BackgroundTransparency = 1
-        Header.Position = UDim2.new(0.5, 0, 0, 20)
-        Header.Size = UDim2.new(1, 0, 0, 40)
+        Header.Position = UDim2.new(0.5, 0, 0, 6)
+        Header.Size = UDim2.new(1, 0, 0, 32)
         Header.FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.SemiBold)
         Header.Text = PageData.Name
         Header.TextColor3 = Color3.fromRGB(255, 255, 255)
-        Header.TextSize = 22
+        Header.TextSize = 20
         Header.TextXAlignment = Enum.TextXAlignment.Center
+        PageData.Objects.Header = Header
     
         local MainFrameScrollPage = Instance.new("ScrollingFrame", PageData.Objects.ActualPage)
         MainFrameScrollPage.AnchorPoint = Vector2.new(0.5, 1)
@@ -1797,24 +1815,21 @@ do
     Assets.Dashboard.MaxRailWidth = 220
     Assets.Dashboard.Gap = 8
     Assets.Dashboard.BottomInset = 18
-    Assets.Dashboard.SeparatorTransparency = 0.86
-    Assets.Dashboard.MinTopInset = 60
-    Assets.Dashboard.TopGap = 12
+    Assets.Dashboard.PagePad = 10
+    Assets.Dashboard.MinTopInset = 8
+    Assets.Dashboard.TopGap = 6
 
-    -- keeps both columns clear of the window controls (close / menu) and the
-    -- page header at any window size; measured live, so it tracks resizes
+    -- the columns start under the title, so the only thing to clear is the
+    -- header itself; measuring it means the gap stays the same whatever the
+    -- title size or the window height is
     Assets.Dashboard.GetTopInset = function(Page, InnerHeight)
         local Inset = Assets.Dashboard.MinTopInset
-        local Nav = Night.Background and Night.Background.Objects and Night.Background.Objects.NavigationButtons
-        if Page and Nav and Nav.Parent and Nav.Visible then
-            local Scale = Night.Background.Objects.MainFrameScale and Night.Background.Objects.MainFrameScale.Scale or 1
-            if not Scale or Scale <= 0 then Scale = 1 end
-            local NavBottom = Nav.AbsolutePosition.Y + Nav.AbsoluteSize.Y
-            local ContentTop = Page.AbsolutePosition.Y + (10 * Scale)
-            if NavBottom > ContentTop then
-                local Needed = math.floor((NavBottom - ContentTop) / Scale) + Assets.Dashboard.TopGap
-                Inset = math.max(Inset, Needed)
-            end
+        local Header = Page and Page:FindFirstChild("PageHeader")
+        local Scale = Night.Background and Night.Background.Objects and Night.Background.Objects.MainFrameScale and Night.Background.Objects.MainFrameScale.Scale or 1
+        if not Scale or Scale <= 0 then Scale = 1 end
+        if Page and Header then
+            local Bottom = (Header.AbsolutePosition.Y + Header.AbsoluteSize.Y - Page.AbsolutePosition.Y) / Scale
+            Inset = math.max(Inset, math.floor(Bottom) + Assets.Dashboard.TopGap)
         end
         local Max = math.floor(math.max(InnerHeight or 0, 0) * 0.4)
         return math.clamp(Inset, 0, math.max(Max, 0))
@@ -1870,17 +1885,11 @@ do
             ContentPad.PaddingTop = UDim.new(0, 2)
 
             Dashboard.Objects.TabContent = Content
+        end
 
-            local Separator = Instance.new("Frame", Page)
-            Separator.Name = "TabSeparator"
-            Separator.AnchorPoint = Vector2.new(0, 1)
-            Separator.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            Separator.BackgroundTransparency = Assets.Dashboard.SeparatorTransparency
-            Separator.BorderSizePixel = 0
-            Separator.Position = UDim2.new(0, 0, 1, -Assets.Dashboard.BottomInset)
-            Separator.Size = UDim2.new(0, 1, 0.87, 0)
-            Separator.ZIndex = 2
-            Dashboard.Objects.TabSeparator = Separator
+        local OldSeparator = Page:FindFirstChild("TabSeparator")
+        if OldSeparator then
+            OldSeparator:Destroy()
         end
 
         if not Dashboard.Functions.ApplyLayout then
@@ -1890,11 +1899,12 @@ do
                     return
                 end
                 local Rail = Dashboard.Objects.TabRail
-                local Separator = Dashboard.Objects.TabSeparator
                 local RailWidth = Assets.Dashboard.GetRailWidth(Page)
-                local InnerHeight = math.max(Page.AbsoluteSize.Y - 30, 0)
-                local TopInset = Assets.Dashboard.GetTopInset(Page, InnerHeight)
-                local ColumnHeight = math.max(InnerHeight - Assets.Dashboard.BottomInset - TopInset, 80)
+                local PageHeight = Page.AbsoluteSize.Y
+                local TopInset = Assets.Dashboard.GetTopInset(Page, PageHeight)
+                -- the page padding is inside the anchor, so the columns run from
+                -- the header down to the bottom padding without a leftover band
+                local ColumnHeight = math.max(PageHeight - (Assets.Dashboard.PagePad * 2) - Assets.Dashboard.BottomInset - TopInset, 80)
                 local ContentWidth = math.max(PageWidth - 20 - RailWidth - Assets.Dashboard.Gap, 0)
 
                 if Rail then
@@ -1908,11 +1918,6 @@ do
 
                 Content.Position = UDim2.new(1, 0, 1, -Assets.Dashboard.BottomInset)
                 Content.Size = UDim2.new(1, -(RailWidth + Assets.Dashboard.Gap), 0, ColumnHeight)
-
-                if Separator then
-                    Separator.Position = UDim2.new(0, RailWidth + math.floor(Assets.Dashboard.Gap / 2), 1, -Assets.Dashboard.BottomInset)
-                    Separator.Size = UDim2.new(0, 1, 0, ColumnHeight)
-                end
 
                 Dashboard.Objects.RailWidth = RailWidth
                 Dashboard.Objects.ContentWidth = ContentWidth

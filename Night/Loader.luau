@@ -149,8 +149,14 @@ if GameConfig == "no file" then
     Assets.Config.Save(tostring(Night.GameSave), getgenv().Night.Config.Game)
 end
 
-Assets.Main.Load("Universal")
-Assets.Main.Load(getgenv().Night.GameSave)
+-- Home ships in the library and shows on every game. Universal is only the
+-- fallback for games that carry no file of their own, so a game with its own
+-- tabs never has the universal ones mixed into the same window.
+local GameFile = tostring(getgenv().Night.GameSave)
+if not Assets.Functions.GameFileExists(GameFile) then
+    Assets.Main.Load("Universal")
+end
+Assets.Main.Load(GameFile)
 Assets.Main.ToggleVisibility(true)
 
 if queue_on_teleport then

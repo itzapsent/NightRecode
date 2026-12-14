@@ -5,27 +5,29 @@
 -- and the argument shapes are exact.
 --
 --   RF  (ReplicatedStorage.RF, RemoteFunction)
---     ("SellPower", collider)          collider must be within ~12 studs of you
---     ("BuyBlade", true)               buy every blade you can afford -> ok, item, name
---     ("BuyEnergy", true)              same for energies
---     ("BuyAura", true)                same for auras, paid in souls
---     ("BuyRank")                      rank up one
---     ("BuyPerk", "1" / "2" / "3")     upgrade one perk slot
---     ("EquipBlade" / "EquipEnergy" / "EquipAura", index)
---     ("BuyEgg", eggName)              true, pet | number = seconds the server wants you to wait
---     ("EvolveAll")                    evolved count
---     ("Evolve", petData)  ("EquipPet", petName)  ("EquipBest")  ("UnequipAllPets")
---     ("Collect", chestName)           gated by Data.Collect[chestName]
---     ("Codes", code)
+--     ("SellPower", collider)          collider within ~12 studs, Power > 0
+--     ("BuyBlade", true)               -> ok, item, name
+--     ("BuyEnergy", true)              ("BuyAura", true)   ("BuyJump")
+--     ("BuyRank")                      ("BuyPerk", "1"|"2"|"3")
+--     ("EquipBlade"|"EquipEnergy"|"EquipAura", index)
+--     ("BuyEgg", eggName)              true, pet | number = seconds to wait
+--     ("EvolveAll")  ("Evolve", petData)  ("EquipPet", name)  ("EquipBest")
+--     ("UnequipAllPets")  ("MultiSell", {pets})
+--     ("Collect", chestName)  ("Codes", code)  ("Wheel", wheelName)
 --
 --   RE  (ReplicatedStorage.RE, RemoteEvent)
---     ("UnlockWorld", index)
---     ("TelePets", cframe)
---     ("Setting", "AutoEvolve", bool)
---     ("Wheel", ...)  ("FinishSpin")
+--     ("UnlockWorld", index)  ("TelePets", cframe)  ("HitBoss", bossModel)
+--     ("Setting", "AutoEvolve", bool)  ("FinishSpin")
+--     ("QuestCoins")  ("QuestKills")  ("QuestBoss")  ("QuestHours")
 --
--- Throwing is not a remote. The server throws the blade when the equipped Tool
--- is activated, so auto throwing equips the current blade and calls Activate().
+-- Throwing is not a remote: the server throws when the equipped Tool activates.
+-- Boss damage is reported by the thrower's own client with HitBoss, and the
+-- client only checks that the blade touched a Torso under a model named Boss
+-- with HP > 0 -- no distance gate at all, so the remote is tried directly.
+--
+-- Roblox purchase prompts are swallowed on load: the shop asks for a dev
+-- product or gamepass the moment anything is unaffordable, which is noise while
+-- the autobuy loops run.
 
 local Night = getgenv().Night
 local Dashboard = Night.Assets.Dashboard
@@ -35,6 +37,7 @@ local Notify = Night.Assets.Notifications
 local players = Functions.cloneref(game:GetService("Players")) :: Players
 local ws = Functions.cloneref(game:GetService("Workspace")) :: Workspace
 local rep = game:GetService("ReplicatedStorage")
+local market = game:GetService("MarketplaceService")
 local lp = players.LocalPlayer
 
 local RF = rep:FindFirstChild("RF")
@@ -43,28 +46,106 @@ local Data = lp:FindFirstChild("Data")
 
 local D = {
     ThrowDelay = 0.35,
-    ThrowHeight = 2,
     SellDelay = 1,
     SellTeleport = true,
     SellRing = "Auto",
-    AuraDelay = 1,
     BladeDelay = 1,
     EnergyDelay = 1,
     RankDelay = 1.5,
+    AuraDelay = 1,
     PerkDelay = 1.5,
-    BossRange = 120,
     BossDelay = 0.3,
+    BossRange = 120,
+    KillDelay = 0.2,
+    DupeCount = 3,
     Egg = "SharpEgg",
     EggDelay = 0.5,
     EggTeleport = true,
     EggQuantity = 5,
     ChestDelay = 3,
     ChestTeleport = true,
+    Island = "Island 1",
 }
 
+---------- robux prompt blocker ----------
+-- the shop prompts a dev product the instant a purchase fails, and the pet
+-- carry/storage buttons prompt gamepasses. both are pointless while farming.
+
+local PromptNames = {
+    "PromptProductPurchase", "PromptGamePassPurchase", "PromptPurchase",
+    "PromptBundlePurchase", "PromptRobloxPurchase", "PromptNativePurchase",
+    "PromptThirdPartyPurchase", "PromptBulkPurchase", "PromptSubscriptionPurchase",
+    "PromptCancelSubscription",
+}
+
+local Hook = {Recording = false, Lines = {}, Seen = {}}
+
+local function LogRemote(Name, Method, Args, Count)
+    local Parts = {}
+    for Index = 1, math.min(Count, 5) do
+        local Value = Args[Index]
+        local Kind = typeof(Value)
+        if Kind == "Instance" then
+            table.insert(Parts, Value:GetFullName())
+        elseif Kind == "Vector3" then
+            table.insert(Parts, string.format("Vector3(%.0f, %.0f, %.0f)", Value.X, Value.Y, Value.Z))
+        elseif Kind == "CFrame" then
+            local Position = Value.Position
+            table.insert(Parts, string.format("CFrame(%.0f, %.0f, %.0f)", Position.X, Position.Y, Position.Z))
+        else
+            table.insert(Parts, tostring(Value))
+        end
+    end
+
+    local Line = Method .. "  " .. Name .. "(" .. table.concat(Parts, ", ") .. ")"
+    table.insert(Hook.Lines, Line)
+    if #Hook.Lines > 200 then
+        table.remove(Hook.Lines, 1)
+    end
+
+    local Key = Method .. "|" .. Name .. "|" .. tostring(Args[1])
+    if not Hook.Seen[Key] then
+        Hook.Seen[Key] = true
+        Notify.Send({Description = Line, Duration = 8, Flag = "RBTSRemote"})
+    end
+end
+
+local HookReady = false
+
+do
+    for _, Name in PromptNames do
+        pcall(function()
+            market[Name] = function()
+                return nil
+            end
+        end)
+    end
+
+    if hookmetamethod and newcclosure and getnamecallmethod then
+        HookReady = pcall(function()
+            local Original
+            Original = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                local Method = getnamecallmethod()
+                if type(Method) == "string" then
+                    if string.sub(Method, 1, 6) == "Prompt" then
+                        return nil
+                    end
+                    if Hook.Recording and (Method == "InvokeServer" or Method == "FireServer") then
+                        local Args, Count = {...}, select("#", ...)
+                        if typeof(self) == "Instance" and (self.ClassName == "RemoteEvent" or self.ClassName == "RemoteFunction") then
+                            pcall(LogRemote, self.Name, Method, Args, Count)
+                        end
+                    end
+                end
+                return Original(self, ...)
+            end))
+        end)
+    end
+end
+
 ---------- config restore ----------
--- the library applies saved settings by replacing Default before the widget is
--- built, so the callbacks never run on load. read the store once and seed D.
+-- the library applies saved settings by replacing Default before a widget is
+-- built, so callbacks never fire on load. read the store once and seed D.
 
 local function SavedSlider(Flag, Fallback)
     local Store = Night.Config and Night.Config.Game and Night.Config.Game.Sliders
@@ -100,10 +181,13 @@ D.AuraDelay = SavedSlider("RBTSAuraBuyDelay", D.AuraDelay)
 D.PerkDelay = SavedSlider("RBTSPerkDelay1", D.PerkDelay)
 D.BossDelay = SavedSlider("RBTSBossDelay", D.BossDelay)
 D.BossRange = SavedSlider("RBTSBossRange", D.BossRange)
+D.KillDelay = SavedSlider("RBTSKillDelay", D.KillDelay)
+D.DupeCount = SavedSlider("RBTSDupeCount", D.DupeCount)
 D.Egg = SavedDropdown("RBTSEggName", D.Egg)
 D.EggDelay = SavedSlider("RBTSEggDelay", D.EggDelay)
 D.EggQuantity = SavedSlider("RBTSEggAmount", D.EggQuantity)
 D.ChestDelay = SavedSlider("RBTSChestDelay", D.ChestDelay)
+D.Island = SavedDropdown("RBTSIsland", D.Island)
 
 ---------- loop bookkeeping ----------
 
@@ -204,7 +288,7 @@ local function ThrowOnce()
     if not Root then
         return false
     end
-    return Fire("Throw", Root.Position + Vector3.new(0, D.ThrowHeight, -40))
+    return Fire("Throw", Root.Position + Vector3.new(0, 2, -40))
 end
 
 ---------- selling ----------
@@ -241,7 +325,6 @@ local function SellRingList()
     local List = {"Auto"}
     local Found = SellRings()
     if #Found == 0 then
-        -- rings not replicated yet, the game ships 27 islands
         for Index = 1, 27 do
             table.insert(List, "Island " .. Index)
         end
@@ -265,10 +348,10 @@ local function SellOnce()
     end
 
     local Wanted = tonumber(string.match(D.SellRing, "%d+")) or 0
-    local Ring, Collider
+    local Collider
     for _, Entry in SellRings() do
         if Wanted == 0 or Entry.Index == Wanted then
-            Ring, Collider = Entry.Ring, Entry.Collider
+            Collider = Entry.Collider
             break
         end
     end
@@ -309,7 +392,7 @@ local function BossList()
             local Torso = Boss:FindFirstChild("Torso")
             local HP = Boss:FindFirstChild("HP")
             if Torso and Torso:IsA("BasePart") and HP and HP:IsA("ValueBase") and HP.Value > 0 then
-                table.insert(List, {Model = Boss, Torso = Torso})
+                table.insert(List, {Model = Boss, Torso = Torso, HP = HP})
             end
         end
     end
@@ -381,13 +464,9 @@ local function HatchOnce()
         end
     end
 
-    local First, Pet = Invoke("BuyEgg", D.Egg)
+    local First = Invoke("BuyEgg", D.Egg)
     if type(First) == "number" then
-        -- the server refused the speed and told us how long to wait
         return First * 2 + 0.1
-    end
-    if First == true then
-        return D.EggDelay
     end
     return D.EggDelay
 end
@@ -409,21 +488,72 @@ local function Chests()
     return List
 end
 
-local function CollectOnce()
+local function CollectOnce(Teleport)
     local Done = 0
     for _, Chest in Chests() do
-        if D.ChestTeleport then
+        if Teleport then
             local _, Root = Character()
             if Root then
                 Root.CFrame = CFrame.new(Chest.Top.Position + Vector3.new(0, 5, 0))
                 task.wait(0.2)
             end
         end
-        if Invoke("Collect", Chest.Name) ~= false then
-            Done = Done + 1
-        end
+        Invoke("Collect", Chest.Name)
+        Done = Done + 1
     end
     return Done
+end
+
+---------- pets ----------
+
+local function Pets()
+    local Folder = Data and Data:FindFirstChild("Pets")
+    if not Folder then
+        return {}
+    end
+    return Folder:GetChildren()
+end
+
+---------- islands ----------
+
+local function IslandPads()
+    local Ignore = ws:FindFirstChild("Ignore")
+    return Ignore and Ignore:FindFirstChild("Teleport")
+end
+
+local function IslandList()
+    local List = {}
+    local Pads = IslandPads()
+    if Pads then
+        for _, Pad in Pads:GetChildren() do
+            if tonumber(Pad.Name) then
+                table.insert(List, "Island " .. Pad.Name)
+            end
+        end
+    end
+    if #List == 0 then
+        for Index = 1, 27 do
+            table.insert(List, "Island " .. Index)
+        end
+    end
+    table.sort(List, function(A, B)
+        return (tonumber(string.match(A, "%d+")) or 0) < (tonumber(string.match(B, "%d+")) or 0)
+    end)
+    return List
+end
+
+local function GoToIsland(Name)
+    local Index = tonumber(string.match(tostring(Name), "%d+"))
+    local Pads = IslandPads()
+    local Pad = Pads and Index and Pads:FindFirstChild(tostring(Index))
+    local Goal = Pad and Pad:FindFirstChild("Goal")
+    local _, Root = Character()
+    if not Goal or not Root then
+        return false
+    end
+    Root.CFrame = Goal.Value
+    Fire("TelePets", Goal.Value)
+    return true
 end
 
 ---------- perk slots ----------
@@ -464,10 +594,16 @@ local tabs = {
         TabInfo = "Hatch the egg you pick",
         Dashboard = Night.Dashboard
     }),
+    Exploits = Dashboard.NewTab({
+        Name = "Exploits",
+        Icon = "rbxassetid://123989691251374",
+        TabInfo = "Remotes the game trusts too much",
+        Dashboard = Night.Dashboard
+    }),
     Extra = Dashboard.NewTab({
         Name = "Extra",
         Icon = "rbxassetid://116522046546969",
-        TabInfo = "Chests, islands and gamepasses",
+        TabInfo = "Chests, islands and tools",
         Dashboard = Night.Dashboard
     })
 }
@@ -595,8 +731,8 @@ end
 
 local BuyBlades = UpgradeModule("Auto Buy All Blades", "BuyBlade(true) until the shop is empty",
     "RBTSBuyBlades", "BuyBlade", true, function()
-    return D.BladeDelay
-end)
+        return D.BladeDelay
+    end)
 
 BuyBlades.Functions.Settings.Slider({
     Name = "Buy Delay",
@@ -613,8 +749,8 @@ BuyBlades.Functions.Settings.Slider({
 
 local BuyEnergies = UpgradeModule("Auto Buy All Energies", "BuyEnergy(true) until the shop is empty",
     "RBTSBuyEnergies", "BuyEnergy", true, function()
-    return D.EnergyDelay
-end)
+        return D.EnergyDelay
+    end)
 
 BuyEnergies.Functions.Settings.Slider({
     Name = "Buy Delay",
@@ -631,8 +767,8 @@ BuyEnergies.Functions.Settings.Slider({
 
 local BuyRanks = UpgradeModule("Auto Buy Ranks", "Buys the next rank whenever you can pay",
     "RBTSBuyRanks", "BuyRank", nil, function()
-    return D.RankDelay
-end)
+        return D.RankDelay
+    end)
 
 BuyRanks.Functions.Settings.Slider({
     Name = "Buy Delay",
@@ -649,8 +785,8 @@ BuyRanks.Functions.Settings.Slider({
 
 local BuyAuras = UpgradeModule("Auto Buy All Auras", "BuyAura(true), paid in souls",
     "RBTSBuyAuras", "BuyAura", true, function()
-    return D.AuraDelay
-end)
+        return D.AuraDelay
+    end)
 
 BuyAuras.Functions.Settings.Slider({
     Name = "Buy Delay",
@@ -665,12 +801,15 @@ BuyAuras.Functions.Settings.Slider({
     end
 })
 
+local BuyJump = UpgradeModule("Auto Buy Jump Power", "BuyJump over and over",
+    "RBTSBuyJump", "BuyJump", nil, 2)
+
 local function PerkModule(Slot)
     local Module = UpgradeModule("Auto Buy Perk " .. Slot,
         "Upgrades perk slot " .. Slot .. " (" .. PerkSlotName(Slot) .. ")",
         "RBTSBuyPerk" .. Slot, "BuyPerk", tostring(Slot), function()
-        return D.PerkDelay
-    end)
+            return D.PerkDelay
+        end)
 
     Module.Functions.Settings.Slider({
         Name = "Buy Delay",
@@ -960,17 +1099,257 @@ Hatch.Functions.Settings.Button({
     end
 })
 
+---------- exploits ----------
+-- the game reports boss damage from the client, sells whatever pet list it is
+-- handed, and equips pets by name, so every one of these is worth trying.
+
+local KillAura = tabs.Exploits.Functions.NewModule({
+    Name = "Remote Boss Killer",
+    Description = "HitBoss straight at every live boss, no throwing, no walking",
+    Icon = "rbxassetid://136782547250878",
+    Flag = "RBTSKillAura",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("KillAura", function()
+                local Count = 0
+                for _, Boss in BossList() do
+                    Fire("HitBoss", Boss.Model)
+                    Count = Count + 1
+                end
+                return Count
+            end, function()
+                return D.KillDelay
+            end)
+        else
+            StopLoop("KillAura")
+        end
+    end
+})
+
+KillAura.Functions.Settings.Slider({
+    Name = "Hit Delay",
+    Description = "Seconds between HitBoss bursts",
+    Min = 0.05,
+    Max = 2,
+    Default = 0.2,
+    Decimals = 2,
+    Flag = "RBTSKillDelay",
+    Callback = function(self, Value)
+        D.KillDelay = tonumber(Value) or D.KillDelay
+    end
+})
+
+local EquipAll = tabs.Exploits.Functions.NewModule({
+    Name = "Equip Every Pet",
+    Description = "EquipPet for every pet you own, carry limit ignored",
+    Icon = "rbxassetid://123989691251374",
+    Flag = "RBTSExploitEquipAll",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("EquipAll", function()
+                local Count = 0
+                for _, Pet in Pets() do
+                    Invoke("EquipPet", Pet.Name)
+                    Count = Count + 1
+                end
+                return Count
+            end, 2)
+        else
+            StopLoop("EquipAll")
+        end
+    end
+})
+
+EquipAll.Functions.Settings.Button({
+    Name = "Equip Now",
+    Description = "Equip every pet once",
+    Flag = "RBTSExploitEquipOnce",
+    Callback = function()
+        local Count = 0
+        for _, Pet in Pets() do
+            Invoke("EquipPet", Pet.Name)
+            Count = Count + 1
+        end
+        Notify.Send({Description = "Equipped " .. Count .. " pets", Duration = 4})
+    end
+})
+
+local PetDupe = tabs.Exploits.Functions.NewModule({
+    Name = "Pet MultiSell Dupe",
+    Description = "Sends the same pet several times in one MultiSell",
+    Icon = "rbxassetid://123989691251374",
+    Flag = "RBTSExploitDupe",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("Dupe", function()
+                local PetsList = Pets()
+                if #PetsList == 0 then
+                    return
+                end
+                local Batch = {}
+                for Index = 1, math.clamp(D.DupeCount, 2, 20) do
+                    table.insert(Batch, PetsList[1])
+                end
+                Invoke("MultiSell", Batch)
+            end, 3)
+        else
+            StopLoop("Dupe")
+        end
+    end
+})
+
+PetDupe.Functions.Settings.Slider({
+    Name = "Copies",
+    Description = "How many times one pet is repeated in the batch",
+    Min = 2,
+    Max = 20,
+    Default = 3,
+    Flag = "RBTSDupeCount",
+    Callback = function(self, Value)
+        D.DupeCount = math.floor(tonumber(Value) or 3)
+    end
+})
+
+PetDupe.Functions.Settings.Button({
+    Name = "Dupe Now",
+    Description = "One duplicated sell for every pet you own",
+    Flag = "RBTSExploitDupeNow",
+    Callback = function()
+        for _, Pet in Pets() do
+            local Batch = {}
+            for _ = 1, math.clamp(D.DupeCount, 2, 20) do
+                table.insert(Batch, Pet)
+            end
+            Invoke("MultiSell", Batch)
+            task.wait(0.4)
+        end
+    end
+})
+
+local AutoWheel = tabs.Exploits.Functions.NewModule({
+    Name = "Auto Wheel",
+    Description = "Wheel + FinishSpin on a loop",
+    Icon = "rbxassetid://72575228899700",
+    Flag = "RBTSExploitWheel",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("Wheel", function()
+                local Wheels = ws:FindFirstChild("Wheels")
+                if not Wheels then
+                    return
+                end
+                for _, Wheel in Wheels:GetChildren() do
+                    Invoke("Wheel", Wheel.Name)
+                    Fire("FinishSpin")
+                end
+            end, 2)
+        else
+            StopLoop("Wheel")
+        end
+    end
+})
+
+AutoWheel.Functions.Settings.Button({
+    Name = "Spin Now",
+    Description = "One pass over every wheel",
+    Flag = "RBTSExploitSpinNow",
+    Callback = function()
+        local Wheels = ws:FindFirstChild("Wheels")
+        if not Wheels then
+            return
+        end
+        for _, Wheel in Wheels:GetChildren() do
+            Invoke("Wheel", Wheel.Name)
+            Fire("FinishSpin")
+        end
+    end
+})
+
+local RemoteSell = tabs.Exploits.Functions.NewModule({
+    Name = "Sell From Anywhere",
+    Description = "SellPower without standing on the ring, teleport off",
+    Icon = "rbxassetid://137816060476796",
+    Flag = "RBTSExploitSell",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("RemoteSell", function()
+                local Collider
+                for _, Entry in SellRings() do
+                    Collider = Entry.Collider
+                    break
+                end
+                if Collider then
+                    Invoke("SellPower", Collider)
+                end
+            end, function()
+                return D.SellDelay
+            end)
+        else
+            StopLoop("RemoteSell")
+        end
+    end
+})
+
+local RemoteChest = tabs.Exploits.Functions.NewModule({
+    Name = "Collect From Anywhere",
+    Description = "Collect every chest without walking to it",
+    Icon = "rbxassetid://72575228899700",
+    Flag = "RBTSExploitChest",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("RemoteChest", function()
+                return CollectOnce(false)
+            end, function()
+                return D.ChestDelay
+            end)
+        else
+            StopLoop("RemoteChest")
+        end
+    end
+})
+
+local QuestClaim = tabs.Exploits.Functions.NewModule({
+    Name = "Auto Claim Quests",
+    Description = "Fires every Quest* claim remote",
+    Icon = "rbxassetid://72575228899700",
+    Flag = "RBTSExploitQuests",
+    Callback = function(self, Enabled)
+        if Enabled then
+            StartLoop("Quests", function()
+                Fire("QuestCoins")
+                Fire("QuestKills")
+                Fire("QuestBoss")
+                Fire("QuestHours")
+            end, 5)
+        else
+            StopLoop("Quests")
+        end
+    end
+})
+
+QuestClaim.Functions.Settings.Button({
+    Name = "Claim Now",
+    Description = "One claim pass",
+    Flag = "RBTSExploitQuestNow",
+    Callback = function()
+        Fire("QuestCoins")
+        Fire("QuestKills")
+        Fire("QuestBoss")
+        Fire("QuestHours")
+    end
+})
+
 ---------- extra ----------
 
 local ChestsModule = tabs.Extra.Functions.NewModule({
     Name = "Auto Collect Chests",
-    Description = "Calls Collect for every chest",
+    Description = "Walks onto each chest and calls Collect",
     Icon = "rbxassetid://72575228899700",
     Flag = "RBTSChests",
     Callback = function(self, Enabled)
         if Enabled then
             StartLoop("Chests", function()
-                CollectOnce()
+                return CollectOnce(D.ChestTeleport)
             end, function()
                 return D.ChestDelay
             end)
@@ -1000,6 +1379,36 @@ ChestsModule.Functions.Settings.MiniToggle({
     Flag = "RBTSChestTP",
     Callback = function(self, Enabled)
         D.ChestTeleport = Enabled
+    end
+})
+
+local TeleportModule = tabs.Extra.Functions.NewModule({
+    Name = "Teleport To Island",
+    Description = "Uses the game's own Teleport pads",
+    Icon = "rbxassetid://72575228899700",
+    Flag = "RBTSTeleport",
+    Callback = function(self, Enabled)
+        if Enabled then
+            GoToIsland(D.Island)
+            self.Functions.Toggle(false, false, false, false, true)
+        end
+    end
+})
+
+TeleportModule.Functions.Settings.Dropdown({
+    Name = "Island",
+    Description = "Where the teleport goes",
+    Options = IslandList(),
+    Default = "Island 1",
+    SelectLimit = 1,
+    Flag = "RBTSIsland",
+    Callback = function(self, Value)
+        if type(Value) == "table" then
+            Value = Value[1]
+        end
+        if type(Value) == "string" then
+            D.Island = Value
+        end
     end
 })
 
@@ -1052,60 +1461,23 @@ local Gamepasses = tabs.Extra.Functions.NewModule({
     end
 })
 
-local Recorder = {Enabled = false, Lines = {}, Seen = {}}
-
-local function Describe(Value)
-    local Kind = typeof(Value)
-    if Kind == "Instance" then
-        return Value:GetFullName()
-    elseif Kind == "Vector3" then
-        return string.format("Vector3(%.0f, %.0f, %.0f)", Value.X, Value.Y, Value.Z)
-    elseif Kind == "CFrame" then
-        local Position = Value.Position
-        return string.format("CFrame(%.0f, %.0f, %.0f)", Position.X, Position.Y, Position.Z)
-    elseif Kind == "table" then
-        return "table"
-    end
-    return tostring(Value)
-end
-
-local function InstallRecorder()
-    if not (hookmetamethod and newcclosure and getnamecallmethod) then
-        return false
-    end
-    return pcall(function()
-        local Original
-        Original = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-            if Recorder.Enabled then
-                local Args, Count = {...}, select("#", ...)
+local AntiAfk = tabs.Extra.Functions.NewModule({
+    Name = "Anti AFK",
+    Description = "Stops the twenty minute idle kick",
+    Icon = "rbxassetid://116522046546969",
+    Flag = "RBTSAntiAfk",
+    Callback = function(self, Enabled)
+        if Enabled then
+            local VirtualUser = game:GetService("VirtualUser")
+            lp.Idled:Connect(function()
                 pcall(function()
-                    local Method = getnamecallmethod()
-                    if Method == "InvokeServer" or Method == "FireServer" then
-                        if typeof(self) == "Instance" and (self.ClassName == "RemoteEvent" or self.ClassName == "RemoteFunction") then
-                            local Parts = {}
-                            for Index = 1, math.min(Count, 5) do
-                                table.insert(Parts, Describe(Args[Index]))
-                            end
-                            local Line = Method .. "  " .. self.Name .. "(" .. table.concat(Parts, ", ") .. ")"
-                            table.insert(Recorder.Lines, Line)
-                            if #Recorder.Lines > 200 then
-                                table.remove(Recorder.Lines, 1)
-                            end
-                            local Key = Method .. "|" .. self.Name .. "|" .. tostring(Args[1])
-                            if not Recorder.Seen[Key] then
-                                Recorder.Seen[Key] = true
-                                Notify.Send({Description = Line, Duration = 8, Flag = "RBTSRemote"})
-                            end
-                        end
-                    end
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton2(Vector2.zero)
                 end)
-            end
-            return Original(self, ...)
-        end))
-    end)
-end
-
-local RecorderReady = InstallRecorder()
+            end)
+        end
+    end
+})
 
 local RecorderModule = tabs.Extra.Functions.NewModule({
     Name = "Remote Recorder",
@@ -1113,8 +1485,8 @@ local RecorderModule = tabs.Extra.Functions.NewModule({
     Icon = "rbxassetid://116522046546969",
     Flag = "RBTSRecorder",
     Callback = function(self, Enabled)
-        Recorder.Enabled = Enabled and RecorderReady
-        if Enabled and not RecorderReady then
+        Hook.Recording = Enabled and HookReady
+        if Enabled and not HookReady then
             Notify.Send({Description = "Recorder needs hookmetamethod", Duration = 5})
         end
     end
@@ -1125,11 +1497,10 @@ RecorderModule.Functions.Settings.Button({
     Description = "Put the capture on the clipboard",
     Flag = "RBTSCopyLog",
     Callback = function()
-        local Text = table.concat(Recorder.Lines, "\n")
         pcall(function()
-            setclipboard(Text)
+            setclipboard(table.concat(Hook.Lines, "\n"))
         end)
-        Notify.Send({Description = "Copied " .. #Recorder.Lines .. " calls", Duration = 4})
+        Notify.Send({Description = "Copied " .. #Hook.Lines .. " calls", Duration = 4})
     end
 })
 
@@ -1138,8 +1509,8 @@ RecorderModule.Functions.Settings.Button({
     Description = "Empty the capture",
     Flag = "RBTSClearLog",
     Callback = function()
-        table.clear(Recorder.Lines)
-        table.clear(Recorder.Seen)
+        table.clear(Hook.Lines)
+        table.clear(Hook.Seen)
     end
 })
 
