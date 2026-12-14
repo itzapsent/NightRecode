@@ -2850,77 +2850,6 @@ do
         ScrollFramePad.PaddingLeft = UDim.new(0, 15)
         ScrollFramePad.PaddingRight = UDim.new(0, 15)
 
-        local SearchBar = Instance.new("Frame", tab.Objects.ScrollFrame)
-        SearchBar.AnchorPoint = Vector2.new(0.5, 0)
-        SearchBar.BackgroundTransparency = 0.7
-        SearchBar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        SearchBar.Size = UDim2.new(1, 0, 0, 40)
-        SearchBar.LayoutOrder = -1000
-        Instance.new("UICorner", SearchBar).CornerRadius = UDim.new(1, 0)
-
-        local SearchBarFocusGradient = Instance.new("UIGradient", SearchBar)
-        SearchBarFocusGradient.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, Color3.fromRGB(29, 59, 95)), ColorSequenceKeypoint.new(1, Color3.fromRGB(81, 32, 124))}
-        SearchBarFocusGradient.Offset = Vector2.new(-0.5, 0)
-        SearchBarFocusGradient.Enabled = false
-
-        local SearchBarPadding = Instance.new("UIPadding", SearchBar)
-        SearchBarPadding.PaddingLeft = UDim.new(0, 40)
-
-        local SearchBarDepth = Instance.new("ImageLabel", SearchBar)
-        SearchBarDepth.AnchorPoint = Vector2.new(0, 0.5)
-        SearchBarDepth.BackgroundTransparency = 1
-        SearchBarDepth.Position = UDim2.new(0, -40, 0.5, 0)
-        SearchBarDepth.Size = UDim2.new(1, 40, 1, 0)
-        SearchBarDepth.Image = "rbxassetid://16264857615"
-        SearchBarDepth.ImageColor3 = Color3.fromRGB(255, 255, 255)
-        SearchBarDepth.ScaleType = Enum.ScaleType.Slice
-        SearchBarDepth.SliceCenter = Rect.new(206, 206, 206, 206)
-
-        local MainSearchBarTextBox = Instance.new("TextBox", SearchBar)
-        MainSearchBarTextBox.BackgroundTransparency = 1
-        MainSearchBarTextBox.Position = UDim2.fromOffset(0, -1)
-        MainSearchBarTextBox.Size = UDim2.new(1, -50, 1, 0)
-        MainSearchBarTextBox.FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.Regular)
-        MainSearchBarTextBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 175)
-        MainSearchBarTextBox.PlaceholderText = "Search..."
-        MainSearchBarTextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-        MainSearchBarTextBox.TextSize = 16
-        MainSearchBarTextBox.TextTransparency = 0.2
-        MainSearchBarTextBox.TextXAlignment = Enum.TextXAlignment.Left
-        MainSearchBarTextBox.Text = ""
-        MainSearchBarTextBox.ClearTextOnFocus = false
-
-        local SearchBarIcon = Instance.new("ImageLabel", SearchBar)
-        SearchBarIcon.AnchorPoint = Vector2.new(0, 0.5)
-        SearchBarIcon.BackgroundTransparency = 1
-        SearchBarIcon.Position = UDim2.new(0, -25, 0.5, 0)
-        SearchBarIcon.Size = UDim2.fromOffset(17, 17)
-        SearchBarIcon.Image = "rbxassetid://11293977875"
-        SearchBarIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
-        SearchBarIcon.ImageTransparency = 0.5
-        SearchBarIcon.ScaleType = Enum.ScaleType.Fit
-
-        local SearchBarClear = Instance.new("ImageButton", SearchBar)
-        SearchBarClear.AnchorPoint = Vector2.new(1, 0.5)
-        SearchBarClear.BackgroundTransparency = 1
-        SearchBarClear.Position = UDim2.fromScale(1, 0.5)
-        SearchBarClear.Size = UDim2.fromOffset(40, 40)
-        SearchBarClear.AutoButtonColor = false
-
-        local SearchBarClearIcon = Instance.new("ImageLabel", SearchBarClear)
-        SearchBarClearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-        SearchBarClearIcon.BackgroundTransparency = 1
-        SearchBarClearIcon.Position = UDim2.fromScale(0.5, 0.5)
-        SearchBarClearIcon.Size = UDim2.fromOffset(14, 14)
-        SearchBarClearIcon.Image = "rbxassetid://11293981586"
-        SearchBarClearIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
-        SearchBarClearIcon.ImageTransparency = 0.5
-        SearchBarClearIcon.ScaleType = Enum.ScaleType.Fit
-
-        local SearchBarClearScale = Instance.new("UIScale", SearchBarClearIcon)
-        SearchBarClearScale.Scale = 0
-
-
         tab.Functions.AdaptLayout = function(RailWidth, ContentWidth)
             RailWidth = RailWidth or Assets.Dashboard.GetRailWidth(tab.Dashboard.Objects.ActualPage)
             ContentWidth = ContentWidth or math.max(tab.Dashboard.Objects.ActualPage.AbsoluteSize.X - 20 - RailWidth - Assets.Dashboard.Gap, 0)
@@ -3030,7 +2959,6 @@ do
         end
 
         tab.Functions.Search = function(result : string)
-            MainSearchBarTextBox.Text = result
             for i, v in tab.Modules do
                 local Object = v.Objects.RowHolder or v.Objects.Module
                 if Object then
@@ -3068,51 +2996,6 @@ do
         end)
         table.insert(tab.Connections, tabclosebuttoncon)
         table.insert(Night.Connections, tabclosebuttoncon)
-
-        local searchclearcon =  SearchBarClear.MouseButton1Click:Connect(function()
-            tab.Functions.Search("")
-            TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 0}):Play()
-        end)
-        table.insert(tab.Connections, searchclearcon)
-        table.insert(Night.Connections, searchclearcon)
-
-        local searchfocuslostcon =  MainSearchBarTextBox.FocusLost:Connect(function()
-            tab.Functions.Search(MainSearchBarTextBox.Text)
-            if MainSearchBarTextBox.Text ~= "" then
-                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 1}):Play()
-            else
-                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.3), {Scale = 0}):Play()
-            end
-            TweenService:Create(SearchBar, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(0,0,0), BackgroundTransparency = 0.7}):Play()
-            task.wait(0.3)
-            SearchBarFocusGradient.Enabled = false
-            if tab.Tweens.SearchBackGround then
-                tab.Tweens.SearchBackGround:Cancel()
-            end
-        end)
-        table.insert(tab.Connections, searchfocuslostcon)
-        table.insert(Night.Connections, searchfocuslostcon)
-
-        local searchfocuscon =  MainSearchBarTextBox.Focused:Connect(function()
-            SearchBarFocusGradient.Enabled = true
-            tab.Tweens.SearchBackGround = TweenService:Create(SearchBarFocusGradient, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, math.huge, true), {Offset = Vector2.new(.5, 0)})
-            tab.Tweens.SearchBackGround:Play()
-
-            TweenService:Create(SearchBar, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(255,255,255), BackgroundTransparency = 0}):Play()
-        end)
-        table.insert(tab.Connections, searchfocuscon)
-        table.insert(Night.Connections, searchfocuscon)
-
-        local searchtextcon = MainSearchBarTextBox:GetPropertyChangedSignal("Text"):Connect(function()
-            tab.Functions.Search(MainSearchBarTextBox.Text)
-            if MainSearchBarTextBox.Text ~= "" then
-                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.1), {Scale = 1}):Play()
-            else
-                TweenService:Create(SearchBarClearScale, TweenInfo.new(0.3), {Scale = 0}):Play()
-            end
-        end)
-        table.insert(tab.Connections, searchtextcon)
-        table.insert(Night.Connections, searchtextcon)
 
         tab.Functions.NewModule = function(data)
             local ModuleData = {
