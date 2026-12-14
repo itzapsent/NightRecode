@@ -58,7 +58,6 @@ local D = {
     EquipDelay = 0,
     Egg = "SharpEgg",
     HatchDelay = 0,
-    ChestDelay = 0,
 }
 
 local function SavedSlider(Flag, Fallback)
@@ -100,7 +99,6 @@ D.EvolveDelay = SavedSlider("RBTSEvoD", D.EvolveDelay)
 D.EquipDelay = SavedSlider("RBTSEquipD", D.EquipDelay)
 D.Egg = SavedDropdown("RBTSEggPick", D.Egg)
 D.HatchDelay = SavedSlider("RBTSHatchD", D.HatchDelay)
-D.ChestDelay = SavedSlider("RBTSChestD", D.ChestDelay)
 
 ---------- robux prompts ----------
 -- a failed buy pops a Robux prompt; the prompt lives in CoreGui, so removing it
@@ -354,20 +352,10 @@ local function AimPoint()
     return Mine.Position + Flat.Unit * 120
 end
 
-local Throws = 0
-
-if RE then
-    table.insert(Night.Connections, RE.OnClientEvent:Connect(function(Verb, _, Who)
-        if Verb == "Throw" and (Who == lp.Character or Who == nil) then
-            Throws = Throws + 1
-        end
-    end))
-end
-
--- One throw, then wait for the server's Throw broadcast before the next. Firing
--- blind every frame made the server swap in a fresh blade tool whose Handle had
--- not replicated yet, and the game's handler died on Tool.Handle (no flying
--- blade at all). The next throw also waits until the held blade has a Handle.
+-- Throw as fast as possible: one Throw remote per frame, no waiting on the
+-- server's broadcast and no cooldown. The only skipped frame is one where the
+-- held blade's Handle has not replicated yet (firing then is what made the
+-- game's handler die on Tool.Handle); the loop tries again next frame.
 local function ThrowOnce()
     local Char = lp.Character
     local Tool = Char and Char:FindFirstChildOfClass("Tool")
@@ -375,7 +363,7 @@ local function ThrowOnce()
         return 0.25
     end
     if not Tool:FindFirstChild("Handle") then
-        return 0.02
+        return 0
     end
 
     local Point = AimPoint()
@@ -383,13 +371,7 @@ local function ThrowOnce()
         return 0.25
     end
 
-    local Before = Throws
     ThrowAt(Point)
-
-    local Waited = 0
-    while Throws == Before and Waited < 0.25 do
-        Waited = Waited + task.wait()
-    end
 end
 
 
@@ -487,32 +469,6 @@ local function HatchOnce()
         return 0.05
     end
     return D.HatchDelay
-end
-
----------- chests ----------
-
-local function ChestNames()
-    local List = {}
-    local Folder = ws:FindFirstChild("Chest")
-    if not Folder then
-        return List
-    end
-    for _, Chest in Folder:GetChildren() do
-        if Chest:FindFirstChild("Top") then
-            List[#List + 1] = Chest.Name
-        end
-    end
-    return List
-end
-
-local function CollectAll()
-    local List = ChestNames()
-    for _, Name in List do
-        Invoke("Collect", Name)
-    end
-    if #List == 0 then
-        return 1
-    end
 end
 
 ---------- tabs ----------
@@ -924,35 +880,6 @@ Hatch.Functions.Settings.Slider({
 
 ---------- extra ----------
 
-local Chests = tabs.Extra.Functions.NewModule({
-    Name = "Collect All Chests",
-    Description = "Collects every chest by name, no walking",
-    Icon = "rbxassetid://72575228899700",
-    Flag = "RBTSChests",
-    Callback = function(self, Enabled)
-        if Enabled then
-            StartLoop("Chests", CollectAll, function()
-                return D.ChestDelay
-            end)
-        else
-            StopLoop("Chests")
-        end
-    end
-})
-
-Chests.Functions.Settings.Slider({
-    Name = "Collect Delay",
-    Description = "Seconds between sweeps",
-    Min = 0,
-    Max = 15,
-    Default = 0,
-    Decimals = 1,
-    Flag = "RBTSChestD",
-    Callback = function(self, Value)
-        D.ChestDelay = tonumber(Value) or 0
-    end
-})
-
 -- the four quest claims are bare FireServer calls with no arguments and the
 -- reward is a permanent speed tier. If the server only looks at the stat and not
 -- at a claimed flag, this climbs without ever farming.
@@ -1014,178 +941,6 @@ tabs.Extra.Functions.NewModule({
             end)
         else
             StopLoop("FreeGP")
-        end
-    end
-})
-
--- Infinite fly: BodyVelocity hover steered by camera direction and keys.
-local UIS = game:GetService("UserInputService")
-
-tabs.Extra.Functions.NewModule({
-    Name = "Infinite Fly",
-    Description = "Fly with WASD, Space up, LeftCtrl down",
-    Icon = "rbxassetid://116522046546969",
-    Flag = "RBTSFly",
-    Callback = function(self, Enabled)
-        if Enabled then
-            StartLoop("Fly", function()
-                local Char = lp.Character
-                local RootPart = Char and Char:FindFirstChild("HumanoidRootPart")
-                local Hum = Char and Char:FindFirstChildOfClass("Humanoid")
-                if not RootPart or not Hum or Hum.Health <= 0 then
-                    return 0.1
-                end
-
-                local Vel = RootPart:FindFirstChild("NightFlyVelocity")
-                if not Vel then
-                    Vel = Instance.new("BodyVelocity")
-                    Vel.Name = "NightFlyVelocity"
-                    Vel.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-                    Vel.Parent = RootPart
-                end
-                Hum.PlatformStand = true
-
-                local Cam = ws.CurrentCamera
-                local Move = Vector3.zero
-                if Cam then
-                    if UIS:IsKeyDown(Enum.KeyCode.W) then Move = Move + Cam.CFrame.LookVector end
-                    if UIS:IsKeyDown(Enum.KeyCode.S) then Move = Move - Cam.CFrame.LookVector end
-                    if UIS:IsKeyDown(Enum.KeyCode.D) then Move = Move + Cam.CFrame.RightVector end
-                    if UIS:IsKeyDown(Enum.KeyCode.A) then Move = Move - Cam.CFrame.RightVector end
-                end
-                if UIS:IsKeyDown(Enum.KeyCode.Space) then Move = Move + Vector3.new(0, 1, 0) end
-                if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then Move = Move - Vector3.new(0, 1, 0) end
-
-                Vel.Velocity = Move.Magnitude > 0 and Move.Unit * 60 or Vector3.zero
-            end)
-        else
-            StopLoop("Fly")
-            local Char = lp.Character
-            local RootPart = Char and Char:FindFirstChild("HumanoidRootPart")
-            local Vel = RootPart and RootPart:FindFirstChild("NightFlyVelocity")
-            if Vel then
-                Vel:Destroy()
-            end
-            local Hum = Char and Char:FindFirstChildOfClass("Humanoid")
-            if Hum then
-                Hum.PlatformStand = false
-            end
-        end
-    end
-})
-
--- Dupe hunt. Four server-trust checks in one cycle, each reports exactly what
--- the server paid out, so a working dupe is visible instead of guessed:
---   1. FinishSpin fired with no spin pending (prize is granted on that call)
---   2. Wheel invoked from anywhere by wheel name (proximity is client-side)
---   3. Evolve sent a pet with fewer than five matches (count check is client's)
---   4. MultiSell handed the same pet instance ten times (paid per array entry?)
--- Warning: step 4 sells the pet if the server only pays once. Use a junk pet.
-tabs.Extra.Functions.NewModule({
-    Name = "Dupe Probe",
-    Description = "Tests FinishSpin, Wheel, Evolve and MultiSell dupes and reports payouts",
-    Icon = "rbxassetid://123989691251374",
-    Flag = "RBTSDupeProbe",
-    Callback = function(self, Enabled)
-        if Enabled then
-            StartLoop("DupeProbe", function()
-                local function Report(Tag)
-                    Notify.Send({
-                        Description = Tag .. " | coins +"
-                            .. tostring(Stat("Coins") - CoinsBefore) .. " gems +"
-                            .. tostring(Stat("Gems") - GemsBefore),
-                        Duration = 8
-                    })
-                end
-
-                -- 1. FinishSpin with nothing pending
-                local CoinsBefore, GemsBefore = Stat("Coins"), Stat("Gems")
-                Fire("FinishSpin")
-                Fire("FinishSpin")
-                Fire("FinishSpin")
-                task.wait(0.8)
-                Report("FinishSpin x3 alone")
-
-                -- 2. Wheel invoked from anywhere
-                local Wheels = ws:FindFirstChild("Wheels")
-                local Wheel = Wheels and Wheels:GetChildren()[1]
-                if Wheel then
-                    CoinsBefore, GemsBefore = Stat("Coins"), Stat("Gems")
-                    Invoke("Wheel", Wheel.Name)
-                    task.wait(4)
-                    Report("Wheel invoke (" .. Wheel.Name .. ")")
-                end
-
-                -- pet helpers for steps 3 and 4
-                local Pets = Data and Data:FindFirstChild("Pets")
-                local function PetCount()
-                    return Pets and #Pets:GetChildren() or 0
-                end
-                local function CheapPet()
-                    if not Pets then
-                        return nil
-                    end
-                    local Best, BestPower
-                    for _, Pet in Pets:GetChildren() do
-                        local Power = Pet:FindFirstChild("Power")
-                        local Value = Power and Power.Value or 0
-                        if not BestPower or Value < BestPower then
-                            Best, BestPower = Pet, Value
-                        end
-                    end
-                    return Best
-                end
-
-                local Pet = CheapPet()
-
-                -- 3. Evolve without five matching pets
-                if Pet then
-                    local Tag = Pet:FindFirstChild("Tag")
-                    local Evo = Pet:FindFirstChild("Evolve")
-                    local Matching = 0
-                    if Pets and Tag and Evo then
-                        for _, Other in Pets:GetChildren() do
-                            local OTag = Other:FindFirstChild("Tag")
-                            local OEvo = Other:FindFirstChild("Evolve")
-                            if OTag and OEvo and OTag.Value == Tag.Value and OEvo.Value == Evo.Value then
-                                Matching = Matching + 1
-                            end
-                        end
-                    end
-                    if Matching < 5 then
-                        local Before = PetCount()
-                        local Ok = Invoke("Evolve", Pet)
-                        task.wait(0.4)
-                        Notify.Send({
-                            Description = "Evolve with " .. Matching .. "/5 | ok " .. tostring(Ok)
-                                .. " | pets " .. Before .. " -> " .. PetCount(),
-                            Duration = 8
-                        })
-                    end
-                end
-
-                -- 4. MultiSell the same pet instance ten times in one array
-                Pet = CheapPet()
-                if Pet then
-                    local List = {}
-                    for Index = 1, 10 do
-                        List[Index] = Pet
-                    end
-                    local Coins0, Pets0 = Stat("Coins"), PetCount()
-                    local Ok, Sold, Gain = Invoke("MultiSell", List)
-                    task.wait(0.4)
-                    Notify.Send({
-                        Description = "MultiSell same pet x10 | coins +" .. tostring(Stat("Coins") - Coins0)
-                            .. " | pets " .. Pets0 .. " -> " .. PetCount()
-                            .. " | server " .. tostring(Ok) .. "/" .. tostring(Sold) .. "/" .. tostring(Gain),
-                        Duration = 8
-                    })
-                end
-
-                return 6
-            end)
-        else
-            StopLoop("DupeProbe")
         end
     end
 })
