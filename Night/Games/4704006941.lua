@@ -21,8 +21,9 @@
 -- modules carry an Equip Best button for that one manual equip per click (no
 -- auto-equip loop, which fought the hotbar every second).
 --
--- No mouse clicks, no teleports. Loops run at frame rate and only
--- back off when a remote says there is nothing to do.
+-- No mouse clicks on gameplay, no teleports. Loops run at frame rate and only
+-- back off when a remote says there is nothing to do. Anti AFK is the one place a
+-- VirtualUser input is used, and only after the player has been idle for 20 minutes.
 
 local Night = getgenv().Night
 local Dashboard = Night.Assets.Dashboard
@@ -105,42 +106,168 @@ D.Egg = SavedDropdown("RBTSEggPick", D.Egg)
 D.HatchDelay = SavedSlider("RBTSHatchD", D.HatchDelay)
 
 ---------- robux prompts ----------
--- a failed buy pops a Robux prompt; the prompt lives in CoreGui, so removing it
--- there needs no metamethod hook and cannot crash the client.
 
-do
+-- The game's own client scripts call MarketplaceService:PromptProductPurchase and
+-- :PromptGamePassPurchase (shop buttons and the AutoEvolve gamepass check), which
+-- is where the Robux window keeps coming from. A __namecall hook swallows those
+-- calls before they reach Roblox, and the CoreGui sweep catches one already open.
+local PromptMethods = {
+    PromptProductPurchase = true,
+    PromptGamePassPurchase = true,
+    PromptPurchase = true,
+    PromptBundlePurchase = true,
+    PromptPremiumPurchase = true,
+    PromptSubscriptionPurchase = true,
+    PromptThirdPartyPurchase = true
+}
+
+local PromptNames = {
+    PurchasePromptApp = true,
+    RobloxPromptGui = true,
+    PurchasePrompt = true
+}
+
+local Market
+pcall(function()
+    Market = game:GetService("MarketplaceService")
+end)
+
+local OldNamecall
+local PromptWatcher
+
+local function SweepPrompts()
     local Ok, CoreGui = pcall(function()
         return game:GetService("CoreGui")
     end)
-    if Ok and CoreGui then
-        local function Clear()
-            local App = CoreGui:FindFirstChild("PurchasePromptApp")
-            if App then
-                pcall(function()
-                    App:Destroy()
-                end)
-            end
-        end
-
-        Clear()
-
-        local LastClear = os.clock()
-        table.insert(Night.Connections, CoreGui.ChildAdded:Connect(function(Child)
-            if Child.Name ~= "PurchasePromptApp" then
-                return
-            end
-            if os.clock() - LastClear < 0.5 then
-                return
-            end
-            LastClear = os.clock()
-            task.defer(function()
-                pcall(function()
-                    Child:Destroy()
-                end)
+    if not (Ok and CoreGui) then
+        return
+    end
+    for Name in PromptNames do
+        local Gui = CoreGui:FindFirstChild(Name)
+        if Gui then
+            pcall(function()
+                Gui:Destroy()
             end)
-        end))
+        end
     end
 end
+
+local function BlockPrompts()
+    if not Market then
+        return
+    end
+
+    if not OldNamecall then
+        local Wrap = newcclosure or function(Fn)
+            return Fn
+        end
+        local Ok = pcall(function()
+            OldNamecall = hookmetamethod(game, "__namecall", Wrap(function(Self, ...)
+                if Self == Market then
+                    local Method = getnamecallmethod and getnamecallmethod()
+                    if Method and PromptMethods[Method] then
+                        return
+                    end
+                end
+                return OldNamecall(Self, ...)
+            end))
+        end)
+        if not Ok then
+            OldNamecall = nil
+        end
+    end
+
+    SweepPrompts()
+
+    if PromptWatcher then
+        return
+    end
+
+    local Ok, CoreGui = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+    if not (Ok and CoreGui) then
+        return
+    end
+
+    local LastSweep = os.clock()
+    PromptWatcher = CoreGui.ChildAdded:Connect(function(Child)
+        if not PromptNames[Child.Name] then
+            return
+        end
+        if os.clock() - LastSweep < 1 then
+            return
+        end
+        LastSweep = os.clock()
+        task.defer(function()
+            pcall(function()
+                Child:Destroy()
+            end)
+        end)
+    end)
+    table.insert(Night.Connections, PromptWatcher)
+end
+
+local function UnblockPrompts()
+    if PromptWatcher then
+        pcall(function()
+            PromptWatcher:Disconnect()
+        end)
+        PromptWatcher = nil
+    end
+    if OldNamecall then
+        local Old = OldNamecall
+        OldNamecall = nil
+        pcall(function()
+            hookmetamethod(game, "__namecall", Old)
+        end)
+    end
+end
+
+local function SetPromptBlock(On)
+    if On then
+        BlockPrompts()
+    else
+        UnblockPrompts()
+    end
+end
+
+---------- anti afk ----------
+
+-- Roblox raises Idled after roughly 20 minutes without input and disconnects on
+-- the next one. One controller capture plus a right click resets that timer, and
+-- it only fires once the player is already idle, so it never touches live play
+-- (no left clicks, no tool activation).
+local VirtualUser = Functions.cloneref(game:GetService("VirtualUser")) :: VirtualUser
+local AntiAfkConnection
+
+local function SetAntiAfk(On)
+    if On then
+        if AntiAfkConnection then
+            return
+        end
+        AntiAfkConnection = lp.Idled:Connect(function()
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new(0.5, 0.5))
+            end)
+        end)
+        table.insert(Night.Connections, AntiAfkConnection)
+    else
+        if AntiAfkConnection then
+            pcall(function()
+                AntiAfkConnection:Disconnect()
+            end)
+            AntiAfkConnection = nil
+        end
+    end
+end
+
+-- saved module state wins over the shipped default, and this runs before the
+-- game config is applied, so a module the user turned off stays off
+local SavedModules = (Night.Config and Night.Config.Game and Night.Config.Game.Modules) or {}
+SetPromptBlock(SavedModules.RBTSPrompts ~= false)
+SetAntiAfk(SavedModules.RBTSAntiAfk ~= false)
 
 ---------- loop bookkeeping ----------
 
@@ -506,6 +633,12 @@ local tabs = {
         Name = "Extra",
         Icon = "rbxassetid://116522046546969",
         TabInfo = "Quests, gamepasses and islands",
+        Dashboard = Night.Dashboard
+    }),
+    Misc = Dashboard.NewTab({
+        Name = "Misc",
+        Icon = "rbxassetid://72575228899700",
+        TabInfo = "Anti AFK and Robux prompt blocking",
         Dashboard = Night.Dashboard
     })
 }
@@ -993,6 +1126,30 @@ tabs.Extra.Functions.NewModule({
             end
             Notify.Send({Description = "Tried " .. Sent .. " islands", Duration = 4})
         end)
+    end
+})
+
+---------- misc ----------
+
+tabs.Misc.Functions.NewModule({
+    Name = "Anti AFK",
+    Description = "Stops Roblox kicking you after 20 minutes idle",
+    Icon = "rbxassetid://112131645518908",
+    Flag = "RBTSAntiAfk",
+    Default = true,
+    Callback = function(self, Enabled)
+        SetAntiAfk(Enabled)
+    end
+})
+
+tabs.Misc.Functions.NewModule({
+    Name = "No Robux Prompts",
+    Description = "Blocks the game's Robux purchase popups",
+    Icon = "rbxassetid://137816060476796",
+    Flag = "RBTSPrompts",
+    Default = true,
+    Callback = function(self, Enabled)
+        SetPromptBlock(Enabled)
     end
 })
 

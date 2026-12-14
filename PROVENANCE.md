@@ -16,7 +16,7 @@ Library: commit 99bf661 (2025-06-28, "fixing a detection") — plain source.
     Night/Library/Init.lua  292,525 B   UI library, plain, locally modified
     Night/Games/Universal.lua    82,341 B   universal game modules, plain
     Night/Games/Shader.lua      65,699 B   Luraph v14.3, obfuscated upstream
-    Night/Games/4704006941.lua  31,196 B   Blade Throwing Simulator modules, plain
+    Night/Games/4704006941.lua  35,702 B   Blade Throwing Simulator modules, plain
     Night/Assets/Fonts/Product-Sans-Regular.ttf   41,116 B
 
 ## Local modifications to Init.lua
@@ -66,7 +66,7 @@ the library, so every place gets it. Universal.lua is only loaded when the place
 has no file of its own, so a game's tabs are never mixed with the universal ones.
 
     Night/Games/4704006941.lua   [5000X] Blade Throwing Simulator
-                                 Autofarm · Bosses · Pets · Eggs · Extra
+                                 Autofarm · Bosses · Pets · Eggs · Extra · Misc
 
 Every remote verb in that file was read out of the game's own LocalScripts from
 a saveinstance dump of place 4704006941, not guessed:
@@ -81,6 +81,11 @@ the blade is aimed at; the server then broadcasts RE("Throw", aimPoint,
 character, spin, gain, leftHand) back to nearby clients for the visual, and the
 thrower's own client reports boss damage with RE("HitBoss", bossModel) when a
 blade touches a Torso under workspace.Boss with HP > 0.
+
+The Misc tab holds Anti AFK (answers Player.Idled with one controller capture so the
+20 minute idle kick never lands) and No Robux Prompts (a __namecall hook that drops
+MarketplaceService's Prompt*Purchase calls before they open a window, with a CoreGui
+sweep as backstop). Both default on and both honour a saved off toggle.
 
 ## Palette (the look from the screenshot)
 
