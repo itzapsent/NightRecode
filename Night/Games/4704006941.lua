@@ -13,7 +13,8 @@
 --   RF  ("BuyEgg", eggName)                true, pet  |  number = bought too fast
 --   RF  ("EvolveAll") ("Evolve", petInstance) ("EquipPet", name) ("EquipBest")
 --   RF  ("UnequipAllPets") ("Collect", chestName) ("Codes", code)
---   RE  ("Throw", aimPoint, leftHand)      aimPoint is a world position
+--   Tool:Activate()                        the blade's own throw trigger (the
+--                                          server computes the aim from facing)
 --   RE  ("HitBoss", bossModel)             damages a live boss from anywhere
 --   RE  ("UnlockWorld", n) ("TelePets", cf) ("Setting", "AutoEvolve", bool)
 --
@@ -21,7 +22,7 @@
 -- Equip which calls RF("EquipBlade", index). That is why a fresh blade looked
 -- unequipped, so the buy loop equips the highest owned blade after every buy.
 --
--- No clicks, no tool activation, no teleports. Loops run at frame rate and only
+-- No mouse clicks, no teleports. Loops run at frame rate and only
 -- back off when a remote says there is nothing to do.
 
 local Night = getgenv().Night
@@ -260,9 +261,11 @@ local function NearestBoss(Range)
     return Best, BestDistance
 end
 
-local function ThrowAt(Target)
-    if Target then
-        Fire("Throw", Target, false)
+local function ThrowAt(_Target)
+    local Char = lp.Character
+    local Tool = Char and Char:FindFirstChildWhichIsA("Tool")
+    if Tool then
+        Tool:Activate()
     end
 end
 
